@@ -1,0 +1,118 @@
+[settings]
+lockfile = true
+minimum_release_age = "3d"
+
+[tools]
+go = "1.27.5"
+golangci-lint = "2.14.0"
+goreleaser = "2.20.2"
+rumdl = "0.2.52"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.8.0"
+"aqua:zizmorcore/zizmor" = "1.32.0"
+
+# Go
+
+[tasks."go:fix"]
+description = "Update Go code for newer Go versions"
+run = "go fix ./..."
+
+[tasks."go:format"]
+description = "Format Go code"
+run = "golangci-lint fmt ./..."
+
+[tasks."go:lint"]
+description = "Lint Go code, with fixes"
+run = "golangci-lint run --fix ./..."
+
+[tasks."go:test"]
+description = "Run tests"
+run = ["go version", "go test -race ./..."]
+env = { CGO_ENABLED = "1" }
+
+[tasks."go:vulncheck"]
+description = "Check for known vulnerabilities"
+run = "govulncheck ./..."
+
+# Markdown
+
+[tasks."md:lint"]
+description = "Lint Markdown files, with fixes"
+run = "rumdl check --fix ."
+
+# GitHub Actions
+
+[tasks."actions:lint"]
+description = "Audit GitHub Actions workflows"
+run = "zizmor --offline ."
+
+# Testdata
+
+[tasks."testdata:capture"]
+description = "Save latest stdin snapshot and API responses as testdata"
+run = "go run ./scripts/capture"
+
+[tasks."testdata:render"]
+description = "Render statusline from testdata stdin payloads"
+usage = '''
+flag "--json <file>" help="Path to a specific stdin testdata JSON file"
+flag "--status-file <file>" help="Status testdata JSON file" default="internal/status/testdata/status.json"
+flag "--update-file <file>" help="Update testdata JSON file" default="internal/update/testdata/release.json"
+'''
+run = '''
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+go build -o "$tmp/agyline" .
+if [ -n "${usage_json:-}" ]; then
+  set -- "$usage_json"
+else
+  set -- internal/stdin/testdata/stdin_*.json
+fi
+for f in "$@"; do
+  name=$(basename "$f")
+  echo ":: $name"
+  "$tmp/agyline" -status-file "$usage_status_file" -update-file "$usage_update_file" < "$f"
+  echo
+done
+'''
+
+# Renovate
+
+# validate: check renovate.json. dry-run: list the updates Renovate would
+# propose (local only, needs `gh auth`).
+[tasks.renovate]
+description = "Validate renovate.json, or dry-run Renovate's lookups"
+usage = 'arg "<mode>" help="validate or dry-run" { choices "validate" "dry-run" }'
+tools = { node = "26.13.1", "npm:renovate" = { version = "45.25.3", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }, jq = "1.8.2" }
+run = '''
+set -eu
+case "$usage_mode" in
+validate)
+  renovate-config-validator --strict --no-global renovate.json
+  ;;
+dry-run)
+  report=$(mktemp)
+  token=$(gh auth token)
+  RENOVATE_TOKEN=$token GITHUB_COM_TOKEN=$token LOG_LEVEL=error \
+    renovate --platform=local --dry-run=lookup \
+    --report-type=file --report-path="$report"
+  jq -r '
+    .repositories[].packageFiles[][] | .packageFile as $file | .deps[]
+    | . as $dep | .updates[]?
+    | "\($file): \($dep.depName) \($dep.currentValue) -> \(.newValue // .newVersion)"
+      + (if .pendingChecks then " (pending)" else "" end)
+  ' "$report"
+  rm -f "$report"
+  ;;
+esac
+'''
+
+# Tasks that write files run one at a time; read-only checks in parallel.
+[tasks.default]
+description = "Run all checks"
+run = [
+  { task = "go:fix" },
+  { task = "go:format" },
+  { task = "md:lint" },
+  { task = "go:lint" },
+  { tasks = ["go:test", "go:vulncheck", "actions:lint"] },
+]
