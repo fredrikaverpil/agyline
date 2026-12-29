@@ -1,16 +1,16 @@
 {
-  "cwd": "/home/user/project",
-  "session_id": "00000000-0000-0000-0000-000000000000",
-  "conversation_id": "00000000-0000-0000-0000-000000000000",
-  "transcript_path": "/home/user/.gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000000/.system_generated/logs/transcript.jsonl",
+  "cwd": "/sanitized/project",
+  "session_id": "sanitized-session-id",
+  "conversation_id": "sanitized-conversation-id",
+  "transcript_path": "/sanitized/transcript.jsonl",
   "model": {
     "id": "gemini-helium-low",
     "display_name": "Gemini Helium (Low)",
     "effort": "low"
   },
   "workspace": {
-    "current_dir": "/home/user/project",
-    "project_dir": "/home/user/project"
+    "current_dir": "/sanitized/project",
+    "project_dir": "/sanitized/project"
   },
   "version": "1.6.4",
   "context_window": {
@@ -59,6 +59,6 @@
     "enabled": true
   },
   "plan_tier": "Google AI Pro",
-  "email": "user@example.com",
+  "email": "sanitized-email",
   "terminal_width": 80
 }

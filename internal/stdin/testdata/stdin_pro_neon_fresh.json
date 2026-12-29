@@ -1,16 +1,16 @@
 {
-  "cwd": "/home/user/project",
+  "cwd": "/sanitized/project",
   "session_id": "",
   "conversation_id": "",
-  "transcript_path": "/home/user/.gemini/antigravity-cli/brain/.system_generated/logs/transcript.jsonl",
+  "transcript_path": "/sanitized/transcript.jsonl",
   "model": {
     "id": "gemini-4-neon-high",
     "display_name": "Gemini Neon (High)",
     "effort": "high"
   },
   "workspace": {
-    "current_dir": "/home/user/project",
-    "project_dir": "/home/user/project"
+    "current_dir": "/sanitized/project",
+    "project_dir": "/sanitized/project"
   },
   "version": "1.6.4",
   "context_window": {
@@ -53,6 +53,6 @@
     "enabled": false
   },
   "plan_tier": "Google AI Pro",
-  "email": "user@example.com",
+  "email": "sanitized-email",
   "terminal_width": 80
 }

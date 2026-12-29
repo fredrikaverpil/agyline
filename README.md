@@ -161,9 +161,9 @@ mise run
    `agyline -debug` and trigger at least one status line refresh so
    `/tmp/agyline/stdin.json` is written. Then run `mise run testdata:capture`.
    This sanitizes sensitive fields (`email`, `session_id`, `conversation_id`,
-   `conversation_title`, `transcript_path`, `cwd`, `branch`, `cost`), saves the
-   payload under `internal/stdin/testdata/`, and refreshes
-   `internal/status/testdata/` and `internal/update/testdata/`.
+   `conversation_title`, `transcript_path`, `cwd`, `branch`, `agent`,
+   `subagents`, `cost`), saves the payload under `internal/stdin/testdata/`, and
+   refreshes `internal/status/testdata/` and `internal/update/testdata/`.
 2. **Render** (100% offline): Run `mise run testdata:render` to build and render
    all captured stdin payloads against the saved status and release fixtures.
    Pass `--json internal/stdin/testdata/<file>.json` to render a single fixture.

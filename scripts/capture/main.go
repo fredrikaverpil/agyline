@@ -160,25 +160,39 @@ func writeJSONFile(outPath string, v any) error {
 
 // sanitizePayload replaces sensitive fields in an agy stdin payload map in place.
 func sanitizePayload(m map[string]any) {
-	setIfPresent(m, "session_id", "00000000-0000-0000-0000-000000000000")
-	setIfPresent(m, "conversation_id", "00000000-0000-0000-0000-000000000000")
-	setIfPresent(m, "conversation_title", "sanitized conversation")
-	setIfPresent(m, "email", "user@example.com")
-	setIfPresent(
-		m,
-		"transcript_path",
-		"/home/user/.gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000000/"+
-			".system_generated/logs/transcript.jsonl",
-	)
-	setIfPresent(m, "cwd", "/home/user/project")
+	// Identity.
+	setIfNonEmpty(m, "session_id", "sanitized-session-id")
+	setIfNonEmpty(m, "conversation_id", "sanitized-conversation-id")
+	setIfNonEmpty(m, "conversation_title", "sanitized-conversation-title")
+	setIfNonEmpty(m, "email", "sanitized-email")
 
+	// Paths.
+	setIfNonEmpty(m, "transcript_path", "/sanitized/transcript.jsonl")
+	setIfNonEmpty(m, "cwd", "/sanitized/project")
 	if ws, ok := m["workspace"].(map[string]any); ok {
-		setIfPresent(ws, "current_dir", "/home/user/project")
-		setIfPresent(ws, "project_dir", "/home/user/project")
+		setIfNonEmpty(ws, "current_dir", "/sanitized/project")
+		setIfNonEmpty(ws, "project_dir", "/sanitized/project")
 	}
+
+	// VCS.
 	if vcs, ok := m["vcs"].(map[string]any); ok {
-		setIfPresent(vcs, "branch", "main")
+		setIfNonEmpty(vcs, "branch", "main")
 	}
+
+	// Agent and subagents.
+	if agent, ok := m["agent"].(map[string]any); ok {
+		setIfNonEmpty(agent, "name", "sanitized-agent")
+	}
+	if subagents, ok := m["subagents"].([]any); ok {
+		for _, raw := range subagents {
+			if sub, ok := raw.(map[string]any); ok {
+				setIfNonEmpty(sub, "name", "sanitized-subagent")
+				setIfNonEmpty(sub, "role", "sanitized-role")
+			}
+		}
+	}
+
+	// Cost.
 	if cost, ok := m["cost"].(map[string]any); ok {
 		if _, ok := cost["total_usd"]; ok {
 			cost["total_usd"] = 0
@@ -189,9 +203,9 @@ func sanitizePayload(m map[string]any) {
 	}
 }
 
-// setIfPresent overwrites m[key] only when key already exists in m.
-func setIfPresent(m map[string]any, key, value string) {
-	if _, ok := m[key]; ok {
+// setIfNonEmpty overwrites m[key] only when key exists as a non-empty string.
+func setIfNonEmpty(m map[string]any, key, value string) {
+	if s, ok := m[key].(string); ok && s != "" {
 		m[key] = value
 	}
 }
