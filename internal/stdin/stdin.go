@@ -49,6 +49,7 @@ type Data struct {
 		UsedPercentage    *float64 `json:"used_percentage"`
 	} `json:"context_window"`
 	Exceeds200kTokens *bool                  `json:"exceeds_200k_tokens"`
+	CycleMode         string                 `json:"cycle_mode"`
 	PlanTier          string                 `json:"plan_tier"`
 	Quota             map[string]QuotaBucket `json:"quota"`
 	Cost              *Cost                  `json:"cost"`

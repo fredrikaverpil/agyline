@@ -144,6 +144,7 @@ func run(cfg config) error {
 	output := render.Build(render.Params{
 		PlanLabel:         data.PlanLabel(),
 		Model:             data.ModelName(cfg.showEffort),
+		Mode:              data.CycleMode,
 		ContextUsedPct:    data.ContextUsedPct(),
 		Exceeds200kTokens: data.Exceeds200k(),
 		Quota5h:           quota5h,

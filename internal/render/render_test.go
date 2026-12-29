@@ -141,6 +141,36 @@ func TestIdentity(t *testing.T) {
 	}
 }
 
+func TestMode(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		mode string
+		want string
+	}{
+		{name: "empty defaults to manual", mode: "", want: Dim + "⏸ manual" + Reset},
+		{name: "whitespace defaults to manual", mode: "   ", want: Dim + "⏸ manual" + Reset},
+		{name: "default mode", mode: "default", want: Dim + "⏸ manual" + Reset},
+		{name: "manual mode", mode: "manual", want: Dim + "⏸ manual" + Reset},
+		{name: "auto", mode: "auto", want: Yellow + "▸▸ auto" + Reset},
+		{name: "accept-edits", mode: "accept-edits", want: BrightMagenta + "▸▸ accept-edits" + Reset},
+		{name: "plan", mode: "plan", want: Green + "⏸ plan" + Reset},
+		{name: "unknown falls back to yellow", mode: "custom", want: Yellow + "▸▸ custom" + Reset},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := Mode(tt.mode)
+			if got != tt.want {
+				t.Errorf("Mode(%q) = %q, want %q", tt.mode, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestOutput(t *testing.T) {
 	t.Parallel()
 
@@ -413,6 +443,7 @@ func TestBuild(t *testing.T) {
 			params: Params{
 				PlanLabel:      "Pro",
 				Model:          "Gemini Neon",
+				Mode:           "auto",
 				ContextUsedPct: f(23.4),
 				Quota5h: &stdin.QuotaBucket{
 					RemainingFraction: f(0.5),
@@ -424,11 +455,10 @@ func TestBuild(t *testing.T) {
 				},
 			},
 			wantSubstr: []string{
-				"Pro",
-				"Gemini Neon",
-				"█░░░░ 23%",
+				"Pro │ Gemini Neon │ █░░░░ 23%",
 				"██░░░ 50% (" + sameDayReset.Format("15:04") + ")",
 				"░░░░░ 14% (" + weeklyReset.Format("Mon 15:04") + ")",
+				"\n▸▸ auto",
 			},
 			omitSubstr: []string{"⚠️", "🥵", "🔥", "↑", "$"},
 		},
@@ -472,7 +502,7 @@ func TestBuild(t *testing.T) {
 				ShowCost:       true,
 				CostUSD:        0,
 			},
-			wantSubstr: []string{"░░░░░ 0%"},
+			wantSubstr: []string{"░░░░░ 0%", "\n⏸ manual"},
 			omitSubstr: []string{"$"},
 		},
 	}

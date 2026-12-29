@@ -36,6 +36,7 @@ const (
 type Params struct {
 	PlanLabel         string
 	Model             string
+	Mode              string
 	ContextUsedPct    *float64
 	Exceeds200kTokens bool
 	Quota5h           *stdin.QuotaBucket
@@ -105,6 +106,9 @@ func buildAt(p Params, now time.Time) string {
 	}
 
 	out := Output(identityFull, contextBar, quota5h, quotaWeekly, costStr, statusStr, updateStr)
+	if modeLine := Mode(p.Mode); modeLine != "" {
+		out += "\n" + modeLine
+	}
 	// Leading reset clears stale ANSI state from previous renders.
 	// Non-breaking spaces prevent the terminal from collapsing whitespace.
 	return Reset + strings.ReplaceAll(out, " ", "\u00A0")
@@ -189,6 +193,26 @@ func Identity(planLabel, model string) string {
 		return Cyan + model + Reset
 	default:
 		return ""
+	}
+}
+
+// Mode formats the agy cycle_mode (e.g. "auto", "accept-edits", "plan") as a
+// dedicated second-line indicator with mode-specific ANSI color.
+// Empty, "default", and "manual" render as dim manual mode so the status bar
+// height stays stable when cycling modes.
+func Mode(mode string) string {
+	mode = strings.TrimSpace(mode)
+	switch strings.ToLower(mode) {
+	case "", "default", "manual":
+		return Dim + "⏸ manual" + Reset
+	case "auto":
+		return Yellow + "▸▸ " + mode + Reset
+	case "accept-edits":
+		return BrightMagenta + "▸▸ " + mode + Reset
+	case "plan":
+		return Green + "⏸ " + mode + Reset
+	default:
+		return Yellow + "▸▸ " + mode + Reset
 	}
 }
 

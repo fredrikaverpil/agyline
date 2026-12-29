@@ -225,7 +225,7 @@ func TestParse(t *testing.T) {
 	}{
 		{
 			name: "valid with all fields",
-			input: `{"cwd":"/home/user/project","plan_tier":"Google AI Pro",` +
+			input: `{"cwd":"/home/user/project","plan_tier":"Google AI Pro","cycle_mode":"auto",` +
 				`"model":{"id":"gemini-4-neon-high","display_name":"Gemini Neon (High)","effort":"high"},` +
 				`"context_window":{"context_window_size":1048576,"used_percentage":42.5},` +
 				`"exceeds_200k_tokens":true,` +
@@ -234,6 +234,9 @@ func TestParse(t *testing.T) {
 				t.Helper()
 				if got.Cwd != "/home/user/project" {
 					t.Errorf("Cwd = %q, want %q", got.Cwd, "/home/user/project")
+				}
+				if got.CycleMode != "auto" {
+					t.Errorf("CycleMode = %q, want %q", got.CycleMode, "auto")
 				}
 				if got.PlanLabel() != "Pro" {
 					t.Errorf("PlanLabel() = %q, want %q", got.PlanLabel(), "Pro")
