@@ -1,3 +1,216 @@
+// Command agyline renders a minimalistic status line for Google Antigravity CLI.
 package main
 
-func main() {}
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	runtimedebug "runtime/debug"
+	"sync"
+
+	"github.com/fredrikaverpil/agyline/internal/git"
+	"github.com/fredrikaverpil/agyline/internal/paths"
+	"github.com/fredrikaverpil/agyline/internal/render"
+	"github.com/fredrikaverpil/agyline/internal/status"
+	"github.com/fredrikaverpil/agyline/internal/stdin"
+	"github.com/fredrikaverpil/agyline/internal/update"
+)
+
+// version and commit are set via ldflags by goreleaser.
+// When empty, the version falls back to runtime/debug.ReadBuildInfo.
+var (
+	version string
+	commit  string
+)
+
+func main() {
+	os.Exit(runMain())
+}
+
+// buildVersion returns the version string. It prefers the ldflags-injected
+// version (set by goreleaser), falling back to runtime/debug.ReadBuildInfo
+// (set by go install/run and local builds).
+func buildVersion() string {
+	v := currentVersion()
+	if v == "" {
+		v = "(unknown)"
+	}
+	if commit != "" {
+		v += " (" + commit + ")"
+	}
+	return v
+}
+
+// currentVersion returns the bare semver string for the running binary.
+func currentVersion() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := runtimedebug.ReadBuildInfo(); ok {
+		return info.Main.Version
+	}
+	return ""
+}
+
+// config holds CLI configuration.
+type config struct {
+	showGitBranch   bool
+	gitBranchMaxLen int
+	showCwd         bool
+	cwdMaxLen       int
+	showCost        bool
+	showEffort      bool
+
+	debug      bool
+	statusFile string
+	updateFile string
+}
+
+func runMain() int {
+	showVersion := flag.Bool("version", false, "print version and exit")
+	debugLogFile := paths.CacheFile("debug.log")
+	debug := flag.Bool("debug", false, "write warnings and errors to "+debugLogFile)
+	showGitBranch := flag.Bool("git-branch", false, "show git branch in the status line")
+	gitBranchMaxLen := flag.Int("git-branch-max-len", 30, "max display length for git branch")
+	showCwd := flag.Bool("cwd", false, "show working directory name in the status line")
+	cwdMaxLen := flag.Int("cwd-max-len", 30, "max display length for working directory name")
+	showCost := flag.Bool("cost", false, "show estimated session cost in the status line")
+	showEffort := flag.Bool("effort", false, "show model effort level next to the model name")
+	statusFile := flag.String("status-file", "", "read status data from file instead of API")
+	updateFile := flag.String("update-file", "", "read update data from file instead of API")
+	flag.Parse()
+
+	if *showVersion {
+		if _, err := fmt.Fprintln(os.Stdout, buildVersion()); err != nil {
+			return 1
+		}
+		return 0
+	}
+
+	log.SetPrefix("agyline: ")
+	log.SetFlags(log.Ldate | log.Ltime)
+	_ = os.MkdirAll(paths.CacheDir(), 0o700)
+	if *debug {
+		// Truncate if over 1MB to prevent unbounded growth.
+		if info, err := os.Stat(debugLogFile); err == nil && info.Size() > 1024*1024 {
+			_ = os.Truncate(debugLogFile, 0)
+		}
+		f, err := os.OpenFile(debugLogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err == nil {
+			log.SetOutput(f)
+			defer func() { _ = f.Close() }()
+		}
+	} else {
+		log.SetOutput(io.Discard)
+	}
+
+	cfg := config{
+		debug:           *debug,
+		showGitBranch:   *showGitBranch,
+		gitBranchMaxLen: *gitBranchMaxLen,
+		showCwd:         *showCwd,
+		cwdMaxLen:       *cwdMaxLen,
+		showCost:        *showCost,
+		showEffort:      *showEffort,
+		statusFile:      *statusFile,
+		updateFile:      *updateFile,
+	}
+	if err := run(cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "agyline: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func run(cfg config) error {
+	ctx := context.Background()
+
+	data, err := readStdin(cfg)
+	if err != nil {
+		return err
+	}
+
+	remote := fetchRemoteData(ctx, cfg, data.PlanTier)
+	quota5h, quotaWeekly := data.ActiveQuota()
+
+	var branch string
+	if cfg.showGitBranch {
+		branch = git.Branch(ctx, data.Cwd)
+	}
+
+	output := render.Build(render.Params{
+		PlanLabel:         data.PlanLabel(),
+		Model:             data.ModelName(cfg.showEffort),
+		ContextUsedPct:    data.ContextUsedPct(),
+		Exceeds200kTokens: data.Exceeds200k(),
+		Quota5h:           quota5h,
+		QuotaWeekly:       quotaWeekly,
+		Status:            remote.status,
+		Update:            remote.update,
+		ShowCwd:           cfg.showCwd,
+		Cwd:               data.Cwd,
+		CwdMaxLen:         cfg.cwdMaxLen,
+		ShowBranch:        cfg.showGitBranch,
+		Branch:            branch,
+		BranchMaxLen:      cfg.gitBranchMaxLen,
+		ShowCost:          cfg.showCost,
+		CostUSD:           data.CostUSD(),
+	})
+
+	_, err = fmt.Fprintln(os.Stdout, output)
+	return err
+}
+
+// readStdin reads and parses the stdin JSON payload.
+func readStdin(cfg config) (stdin.Data, error) {
+	input, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return stdin.Data{}, fmt.Errorf("read stdin: %w", err)
+	}
+	if cfg.debug {
+		_ = os.WriteFile(paths.CacheFile("stdin.json"), input, 0o600)
+	}
+	data, err := stdin.Parse(input)
+	if err != nil {
+		return stdin.Data{}, fmt.Errorf("parse stdin: %w", err)
+	}
+	return data, nil
+}
+
+// remoteData holds responses from concurrent API calls.
+type remoteData struct {
+	status *status.Response
+	update *update.Response
+}
+
+// fetchRemoteData fetches service status and update metadata concurrently.
+func fetchRemoteData(ctx context.Context, cfg config, planTier string) remoteData {
+	var rd remoteData
+	var wg sync.WaitGroup
+
+	if cfg.statusFile != "" {
+		resp, err := status.ReadResponse(cfg.statusFile)
+		if err != nil {
+			log.Printf("status: read file: %v", err)
+		}
+		rd.status = resp
+	} else {
+		status.FetchAsync(ctx, planTier, paths.CacheFile("status.json"), &wg, &rd.status)
+	}
+
+	if cfg.updateFile != "" {
+		resp, err := update.ReadResponse(cfg.updateFile)
+		if err != nil {
+			log.Printf("update: read file: %v", err)
+		}
+		rd.update = resp
+	} else {
+		update.FetchAsync(ctx, currentVersion(), paths.CacheFile("update.json"), &wg, &rd.update)
+	}
+
+	wg.Wait()
+	return rd
+}
