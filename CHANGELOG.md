@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.1.0 (2026-12-29)
+
+
+### Features
+
+* add ANSI status line renderer and CLI entrypoint ([a3d88cc](https://github.com/fredrikaverpil/agyline/commit/a3d88cc8a9b4f54d8f9106c8a9ec53937c951437))
+* add core paths, jsonfile, git, and update packages ([3bc7d35](https://github.com/fredrikaverpil/agyline/commit/3bc7d354327f59ba7b61b253665b6591a1be090f))
+* **capture:** add testdata capture script ([7eeef12](https://github.com/fredrikaverpil/agyline/commit/7eeef12ad02f7efd0e703163bd99f56631f47733))
+* **render:** add optional -title conversation title flag ([33cc7a1](https://github.com/fredrikaverpil/agyline/commit/33cc7a1b312072599451fce944adbe2555da5a9e))
+* **render:** show active cycle_mode on a second line ([275e1f1](https://github.com/fredrikaverpil/agyline/commit/275e1f199002378e161056ee1f647a905dfdc92a))
+* **status:** add plan-aware Google Service Health client ([255487d](https://github.com/fredrikaverpil/agyline/commit/255487df80cd1471840532f73e37554921ec2b96))
+* **stdin:** parse agy statusLine payload with schema tests ([d291a58](https://github.com/fredrikaverpil/agyline/commit/d291a5806b4d66083067a130a64d6ddcb779fec9))
+
+
+### Miscellaneous Chores
+
+* release 0.1.0 ([c6129b2](https://github.com/fredrikaverpil/agyline/commit/c6129b27f2ae96d89f47758857d01bffd25745c3))
