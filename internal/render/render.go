@@ -229,13 +229,14 @@ func Mode(mode string) string {
 func Output(identity, contextBar, quota5h, quotaWeekly, cost, statusIndicator, updateIndicator string) string {
 	sep := Dim + " │ " + Reset
 
-	out := appendSegment(identity, contextBar, sep)
+	var out strings.Builder
+	out.WriteString(appendSegment(identity, contextBar, sep))
 	for _, seg := range []string{quota5h, quotaWeekly, cost, statusIndicator, updateIndicator} {
 		if seg != "" {
-			out += sep + seg
+			out.WriteString(sep + seg)
 		}
 	}
-	return out
+	return out.String()
 }
 
 // UpdateIndicator returns a green arrow hyperlinked to the GitHub release page.
