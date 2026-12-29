@@ -226,6 +226,7 @@ func TestParse(t *testing.T) {
 		{
 			name: "valid with all fields",
 			input: `{"cwd":"/home/user/project","plan_tier":"Google AI Pro","cycle_mode":"auto",` +
+				`"conversation_title":"Refactor status line",` +
 				`"model":{"id":"gemini-4-neon-high","display_name":"Gemini Neon (High)","effort":"high"},` +
 				`"context_window":{"context_window_size":1048576,"used_percentage":42.5},` +
 				`"exceeds_200k_tokens":true,` +
@@ -237,6 +238,9 @@ func TestParse(t *testing.T) {
 				}
 				if got.CycleMode != "auto" {
 					t.Errorf("CycleMode = %q, want %q", got.CycleMode, "auto")
+				}
+				if got.ConversationTitle != "Refactor status line" {
+					t.Errorf("ConversationTitle = %q, want %q", got.ConversationTitle, "Refactor status line")
 				}
 				if got.PlanLabel() != "Pro" {
 					t.Errorf("PlanLabel() = %q, want %q", got.PlanLabel(), "Pro")

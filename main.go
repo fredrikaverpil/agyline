@@ -63,6 +63,8 @@ type config struct {
 	cwdMaxLen       int
 	showCost        bool
 	showEffort      bool
+	showTitle       bool
+	titleMaxLen     int
 
 	debug      bool
 	statusFile string
@@ -79,6 +81,8 @@ func runMain() int {
 	cwdMaxLen := flag.Int("cwd-max-len", 30, "max display length for working directory name")
 	showCost := flag.Bool("cost", false, "show estimated session cost in the status line")
 	showEffort := flag.Bool("effort", false, "show model effort level next to the model name")
+	showTitle := flag.Bool("title", false, "show conversation title on the second line")
+	titleMaxLen := flag.Int("title-max-len", 40, "max display length for conversation title")
 	statusFile := flag.String("status-file", "", "read status data from file instead of API")
 	updateFile := flag.String("update-file", "", "read update data from file instead of API")
 	flag.Parse()
@@ -115,6 +119,8 @@ func runMain() int {
 		cwdMaxLen:       *cwdMaxLen,
 		showCost:        *showCost,
 		showEffort:      *showEffort,
+		showTitle:       *showTitle,
+		titleMaxLen:     *titleMaxLen,
 		statusFile:      *statusFile,
 		updateFile:      *updateFile,
 	}
@@ -159,6 +165,9 @@ func run(cfg config) error {
 		BranchMaxLen:      cfg.gitBranchMaxLen,
 		ShowCost:          cfg.showCost,
 		CostUSD:           data.CostUSD(),
+		ShowTitle:         cfg.showTitle,
+		Title:             data.ConversationTitle,
+		TitleMaxLen:       cfg.titleMaxLen,
 	})
 
 	_, err = fmt.Fprintln(os.Stdout, output)

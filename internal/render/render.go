@@ -51,6 +51,9 @@ type Params struct {
 	BranchMaxLen      int
 	ShowCost          bool
 	CostUSD           float64
+	ShowTitle         bool
+	Title             string
+	TitleMaxLen       int
 }
 
 // Build assembles the complete status line string from all collected data.
@@ -106,8 +109,14 @@ func buildAt(p Params, now time.Time) string {
 	}
 
 	out := Output(identityFull, contextBar, quota5h, quotaWeekly, costStr, statusStr, updateStr)
-	if modeLine := Mode(p.Mode); modeLine != "" {
-		out += "\n" + modeLine
+	line2 := Mode(p.Mode)
+	if p.ShowTitle {
+		if title := truncateTitle(p.Title, p.TitleMaxLen); title != "" {
+			line2 = appendSegment(line2, Dim+title+Reset, sep)
+		}
+	}
+	if line2 != "" {
+		out += "\n" + line2
 	}
 	// Leading reset clears stale ANSI state from previous renders.
 	// Non-breaking spaces prevent the terminal from collapsing whitespace.
@@ -317,4 +326,20 @@ func compactName(name string, maxLen int) string {
 	}
 	half := (maxLen - 1) / 2
 	return string(runes[:half]) + "…" + string(runes[len(runes)-(maxLen-1-half):])
+}
+
+// truncateTitle normalizes whitespace and truncates title from the end to maxLen runes.
+func truncateTitle(title string, maxLen int) string {
+	clean := strings.Join(strings.Fields(title), " ")
+	if clean == "" || maxLen <= 0 {
+		return clean
+	}
+	runes := []rune(clean)
+	if len(runes) <= maxLen {
+		return clean
+	}
+	if maxLen == 1 {
+		return "…"
+	}
+	return strings.TrimRight(string(runes[:maxLen-1]), " ") + "…"
 }

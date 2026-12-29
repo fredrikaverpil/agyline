@@ -424,6 +424,49 @@ func TestCompactName(t *testing.T) {
 	}
 }
 
+func TestTruncateTitle(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		input  string
+		maxLen int
+		want   string
+	}{
+		{name: "empty", input: "", maxLen: 40, want: ""},
+		{name: "whitespace only", input: " \t\n ", maxLen: 40, want: ""},
+		{name: "short unchanged", input: "my-session-title", maxLen: 40, want: "my-session-title"},
+		{name: "collapses newlines and spaces", input: "  fix\n  status\tline  ", maxLen: 40, want: "fix status line"},
+		{name: "at limit", input: strings.Repeat("a", 40), maxLen: 40, want: strings.Repeat("a", 40)},
+		{
+			name:   "truncated at end",
+			input:  "Implement optional conversation title rendering",
+			maxLen: 20,
+			want:   "Implement optional…",
+		},
+		{
+			name:   "truncated mid-word",
+			input:  "my-very-long-session-title-name",
+			maxLen: 15,
+			want:   "my-very-long-s…",
+		},
+		{name: "unicode", input: "日本語テスト文字列", maxLen: 5, want: "日本語テ…"},
+		{name: "maxLen 1", input: "abcdef", maxLen: 1, want: "…"},
+		{name: "maxLen 0 disables truncation", input: "abcdef", maxLen: 0, want: "abcdef"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := truncateTitle(tt.input, tt.maxLen)
+			if got != tt.want {
+				t.Errorf("truncateTitle(%q, %d) = %q, want %q", tt.input, tt.maxLen, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestBuild(t *testing.T) {
 	t.Parallel()
 
@@ -504,6 +547,60 @@ func TestBuild(t *testing.T) {
 			},
 			wantSubstr: []string{"░░░░░ 0%", "\n⏸ manual"},
 			omitSubstr: []string{"$"},
+		},
+		{
+			name: "conversation title shown on line 2 when enabled",
+			params: Params{
+				PlanLabel:      "Pro",
+				Model:          "Gemini Neon",
+				Mode:           "auto",
+				ContextUsedPct: f(10),
+				ShowTitle:      true,
+				Title:          "my-session-title",
+				TitleMaxLen:    40,
+			},
+			wantSubstr: []string{"\n▸▸ auto │ my-session-title"},
+		},
+		{
+			name: "conversation title truncated on line 2",
+			params: Params{
+				PlanLabel:      "Pro",
+				Model:          "Gemini Neon",
+				Mode:           "plan",
+				ContextUsedPct: f(10),
+				ShowTitle:      true,
+				Title:          "Implement optional conversation title rendering",
+				TitleMaxLen:    20,
+			},
+			wantSubstr: []string{"\n⏸ plan │ Implement optional…"},
+		},
+		{
+			name: "conversation title omitted when empty or disabled",
+			params: Params{
+				PlanLabel:      "Pro",
+				Model:          "Gemini Neon",
+				Mode:           "accept-edits",
+				ContextUsedPct: f(10),
+				ShowTitle:      false,
+				Title:          "should-not-appear",
+				TitleMaxLen:    40,
+			},
+			wantSubstr: []string{"\n▸▸ accept-edits"},
+			omitSubstr: []string{"should-not-appear", "accept-edits │"},
+		},
+		{
+			name: "empty conversation title with ShowTitle true omits separator",
+			params: Params{
+				PlanLabel:      "Pro",
+				Model:          "Gemini Neon",
+				Mode:           "auto",
+				ContextUsedPct: f(10),
+				ShowTitle:      true,
+				Title:          "   ",
+				TitleMaxLen:    40,
+			},
+			wantSubstr: []string{"\n▸▸ auto"},
+			omitSubstr: []string{"auto │"},
 		},
 	}
 
