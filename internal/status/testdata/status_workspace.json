@@ -1,0 +1,38 @@
+[
+  {
+    "id": "fJ4691Pe2g9KsTbP8g5F",
+    "number": "11425782758836097339",
+    "begin": "2026-09-11T13:00:00+00:00",
+    "created": "2026-09-11T20:45:19+00:00",
+    "end": "2026-09-11T20:22:00+00:00",
+    "modified": "2026-09-11T20:45:42+00:00",
+    "external_desc": "**Summary:**\nMitigated intermittent elevated error rates with Gemini 3.1 Pro models on Gemini Web and Gemini App.\n**Description:**\nBetween 6:00 PDT and 13:22 PDT on 11 September 2026, a subset of Gemini users may have experienced elevated error rates with Gemini 3.1 Pro models on Gemini Web and Gemini App.\nFrom preliminary analysis, the issue was triggered by a recent rollout. Our engineers identified the cause and mitigated it with a code change.\nWe thank you for your patience while we worked on resolving the issue.\n**Symptoms:**\nCustomers may have encountered intermittent errors when using Gemini 3.1 Pro models on Gemini Web and Gemini App.",
+    "updates": [
+      {
+        "created": "2026-09-11T20:45:19+00:00",
+        "modified": "2026-09-11T20:45:42+00:00",
+        "when": "2026-09-11T20:45:19+00:00",
+        "text": "**Summary:**\nMitigated intermittent elevated error rates with Gemini 3.1 Pro models on Gemini Web and Gemini App.\n**Description:**\nBetween 6:00 PDT and 13:22 PDT on 11 September 2026, a subset of Gemini users may have experienced elevated error rates with Gemini 3.1 Pro models on Gemini Web and Gemini App.\nFrom preliminary analysis, the issue was triggered by a recent rollout. Our engineers identified the cause and mitigated it with a code change.\nWe thank you for your patience while we worked on resolving the issue.\n**Symptoms:**\nCustomers may have encountered intermittent errors when using Gemini 3.1 Pro models on Gemini Web and Gemini App.",
+        "status": "AVAILABLE"
+      }
+    ],
+    "most_recent_update": {
+      "created": "2026-09-11T20:45:19+00:00",
+      "modified": "2026-09-11T20:45:42+00:00",
+      "when": "2026-09-11T20:45:19+00:00",
+      "text": "**Summary:**\nMitigated intermittent elevated error rates with Gemini 3.1 Pro models on Gemini Web and Gemini App.\n**Description:**\nBetween 6:00 PDT and 13:22 PDT on 11 September 2026, a subset of Gemini users may have experienced elevated error rates with Gemini 3.1 Pro models on Gemini Web and Gemini App.\nFrom preliminary analysis, the issue was triggered by a recent rollout. Our engineers identified the cause and mitigated it with a code change.\nWe thank you for your patience while we worked on resolving the issue.\n**Symptoms:**\nCustomers may have encountered intermittent errors when using Gemini 3.1 Pro models on Gemini Web and Gemini App.",
+      "status": "AVAILABLE"
+    },
+    "status_impact": "SERVICE_INFORMATION",
+    "severity": "low",
+    "service_key": "npdyhgECDJ6tB66MxXyo",
+    "service_name": "Gemini",
+    "affected_products": [
+      {
+        "title": "Gemini",
+        "id": "npdyhgECDJ6tB66MxXyo"
+      }
+    ],
+    "uri": "incidents/fJ4691Pe2g9KsTbP8g5F"
+  }
+]
