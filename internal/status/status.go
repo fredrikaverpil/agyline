@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fredrikaverpil/agyline/internal/cachelock"
 	"github.com/fredrikaverpil/agyline/internal/jsonfile"
 )
 
@@ -46,9 +47,11 @@ const (
 	workspaceDashboardURL = "https://www.google.com/appsstatus/dashboard/"
 
 	ioTimeout = 5 * time.Second
+	lockTTL   = ioTimeout + 2*time.Second
 
-	ttlOK   = 2 * time.Minute
-	ttlFail = 30 * time.Second
+	ttlOK       = 2 * time.Minute
+	ttlFail     = 30 * time.Second
+	maxStaleAge = 15 * time.Minute
 )
 
 var (
@@ -62,7 +65,10 @@ var (
 	}
 )
 
-var errCachedFailure = errors.New("cached status failure")
+var (
+	errCacheExpired  = errors.New("cache expired")
+	errCachedFailure = errors.New("cached status failure")
+)
 
 // Response is the normalized service status derived from Google Service Health incidents.
 type Response struct {
@@ -118,19 +124,32 @@ func ReadResponse(path string) (*Response, error) {
 
 // Fetch fetches service status for planTier with caching.
 // Returns (nil, nil) for consumer/unknown plans, when the service is operational,
-// or when a recent failure is cached.
+// or when a recent failure is cached. Returns stale cached status while another
+// process holds the refresh lock, and clears status on transient fetch failures.
 func Fetch(ctx context.Context, planTier, cachePath string) (*Response, error) {
 	feed := FeedForPlan(planTier)
 	if feed == FeedNone {
 		return nil, nil
 	}
 
-	cached, err := readCache(cachePath, feed)
+	cached, stale, err := readCache(cachePath, feed)
 	if err == nil {
-		if cached.Indicator == "none" {
-			return nil, nil
-		}
-		return cached, nil
+		return activeResponse(cached), nil
+	}
+	if errors.Is(err, errCachedFailure) {
+		return nil, nil
+	}
+
+	release, ok := cachelock.Acquire(cachePath+".lock", lockTTL)
+	if !ok {
+		return activeResponse(stale), nil
+	}
+	defer release()
+
+	// Re-check cache in case another process populated it just before we acquired the lock.
+	cached, _, err = readCache(cachePath, feed)
+	if err == nil {
+		return activeResponse(cached), nil
 	}
 	if errors.Is(err, errCachedFailure) {
 		return nil, nil
@@ -145,10 +164,15 @@ func Fetch(ctx context.Context, planTier, cachePath string) (*Response, error) {
 
 	resp := evaluateIncidents(incidents, feed)
 	writeCache(cachePath, feed, resp, true)
-	if resp.Indicator == "none" {
-		return nil, nil
+	return activeResponse(resp), nil
+}
+
+// activeResponse returns resp when it represents an active incident, or nil when operational.
+func activeResponse(resp *Response) *Response {
+	if resp == nil || resp.Indicator == "none" {
+		return nil
 	}
-	return resp, nil
+	return resp
 }
 
 // FetchAsync fetches service status in a goroutine when applicable to planTier.
@@ -306,26 +330,31 @@ func incidentsURL(feed Feed) (string, error) {
 }
 
 // readCache reads and validates cached status data for feed.
-func readCache(cachePath string, feed Feed) (*Response, error) {
+// When an entry for feed has expired, its previous Data is returned as stale
+// so a caller that loses the refresh lock can still render it.
+func readCache(cachePath string, feed Feed) (cached, stale *Response, err error) {
 	entry, err := jsonfile.Read[cacheEntry](cachePath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if entry.Feed != feed {
-		return nil, errors.New("cache feed mismatch")
+		return nil, nil, errors.New("cache feed mismatch")
 	}
 
 	age := time.Since(time.Unix(entry.Timestamp, 0))
 	if entry.OK && age < ttlOK {
 		if entry.Data == nil {
-			return nil, errors.New("cache hit but no data")
+			return nil, nil, errors.New("cache hit but no data")
 		}
-		return entry.Data, nil
+		return entry.Data, nil, nil
 	}
 	if !entry.OK && age < ttlFail {
-		return nil, errCachedFailure
+		return nil, nil, errCachedFailure
 	}
-	return nil, errors.New("cache expired")
+	if age < maxStaleAge {
+		return nil, entry.Data, errCacheExpired
+	}
+	return nil, nil, errCacheExpired
 }
 
 // writeCache writes status data to the cache file.
