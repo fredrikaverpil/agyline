@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -262,6 +264,147 @@ func TestEvaluatePR(t *testing.T) {
 				Number: 19,
 				URL:    "https://github.com/owner/repo/pull/19",
 				Status: StatusPending,
+			},
+		},
+		{
+			name: "zero-time queued rerun after timestamped success is pending",
+			in: ghPR{
+				Number: 21,
+				URL:    "https://github.com/owner/repo/pull/21",
+				State:  "OPEN",
+				StatusCheckRollup: []statusCheck{
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "2026-12-30T19:05:00Z",
+						Status:       "COMPLETED",
+						Conclusion:   "SUCCESS",
+					},
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "0001-01-01T00:00:00Z",
+						Status:       "QUEUED",
+					},
+				},
+			},
+			want: &Response{
+				Number: 21,
+				URL:    "https://github.com/owner/repo/pull/21",
+				Status: StatusPending,
+			},
+		},
+		{
+			name: "zero-time queued rerun before timestamped success is pending",
+			in: ghPR{
+				Number: 22,
+				URL:    "https://github.com/owner/repo/pull/22",
+				State:  "OPEN",
+				StatusCheckRollup: []statusCheck{
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "0001-01-01T00:00:00Z",
+						Status:       "QUEUED",
+					},
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "2026-12-30T19:05:00Z",
+						Status:       "COMPLETED",
+						Conclusion:   "SUCCESS",
+					},
+				},
+			},
+			want: &Response{
+				Number: 22,
+				URL:    "https://github.com/owner/repo/pull/22",
+				Status: StatusPending,
+			},
+		},
+		{
+			name: "empty-time queued rerun after timestamped success is pending",
+			in: ghPR{
+				Number: 23,
+				URL:    "https://github.com/owner/repo/pull/23",
+				State:  "OPEN",
+				StatusCheckRollup: []statusCheck{
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "2026-12-30T19:05:00Z",
+						Status:       "COMPLETED",
+						Conclusion:   "SUCCESS",
+					},
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "",
+						Status:       "QUEUED",
+					},
+				},
+			},
+			want: &Response{
+				Number: 23,
+				URL:    "https://github.com/owner/repo/pull/23",
+				Status: StatusPending,
+			},
+		},
+		{
+			name: "empty-time queued rerun before timestamped success is pending",
+			in: ghPR{
+				Number: 24,
+				URL:    "https://github.com/owner/repo/pull/24",
+				State:  "OPEN",
+				StatusCheckRollup: []statusCheck{
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "",
+						Status:       "QUEUED",
+					},
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "2026-12-30T19:05:00Z",
+						Status:       "COMPLETED",
+						Conclusion:   "SUCCESS",
+					},
+				},
+			},
+			want: &Response{
+				Number: 24,
+				URL:    "https://github.com/owner/repo/pull/24",
+				Status: StatusPending,
+			},
+		},
+		{
+			name: "timestamped check is not overwritten by untimestamped completed check",
+			in: ghPR{
+				Number: 25,
+				URL:    "https://github.com/owner/repo/pull/25",
+				State:  "OPEN",
+				StatusCheckRollup: []statusCheck{
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "2026-12-30T19:05:00Z",
+						Status:       "COMPLETED",
+						Conclusion:   "SUCCESS",
+					},
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "",
+						Status:       "COMPLETED",
+						Conclusion:   "FAILURE",
+					},
+				},
+			},
+			want: &Response{
+				Number: 25,
+				URL:    "https://github.com/owner/repo/pull/25",
+				Status: StatusReady,
 			},
 		},
 		{
@@ -666,4 +809,98 @@ func TestClassifyGHError(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFetchPRViaGH mutates process-wide PATH via t.Setenv and is intentionally sequential.
+func TestFetchPRViaGH(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake gh requires POSIX sh")
+	}
+
+	writeFakeGH := func(t *testing.T, script string) {
+		t.Helper()
+		binDir := t.TempDir()
+		ghPath := filepath.Join(binDir, "gh")
+		if err := os.WriteFile(ghPath, []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+
+	t.Run("decodes valid gh JSON output and passes expected args and dir", func(t *testing.T) {
+		workDir := t.TempDir()
+		recordFile := filepath.Join(t.TempDir(), "invoked.txt")
+		payload := `{"number":41,"url":"https://github.com/o/r/pull/41","state":"OPEN",` +
+			`"reviewDecision":"APPROVED","statusCheckRollup":[` +
+			`{"name":"ci","workflowName":"pr","startedAt":"0001-01-01T00:00:00Z","status":"QUEUED"}]}`
+		writeFakeGH(
+			t,
+			`printf '%s\n%s\n' "$PWD" "$*" > "`+recordFile+`"`+"\n"+`printf '`+payload+`'`,
+		)
+
+		got, err := fetchPRViaGH(t.Context(), workDir)
+		if err != nil {
+			t.Fatalf("fetchPRViaGH() error = %v", err)
+		}
+		want := &ghPR{
+			Number:         41,
+			URL:            "https://github.com/o/r/pull/41",
+			State:          "OPEN",
+			ReviewDecision: "APPROVED",
+			StatusCheckRollup: []statusCheck{{
+				Name:         "ci",
+				WorkflowName: "pr",
+				StartedAt:    "0001-01-01T00:00:00Z",
+				Status:       "QUEUED",
+			}},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("fetchPRViaGH() = %+v, want %+v", got, want)
+		}
+
+		recorded, err := os.ReadFile(recordFile)
+		if err != nil {
+			t.Fatalf("read recorded invocation: %v", err)
+		}
+		wantInvoked := workDir + "\npr view --json number,url,state,isDraft,reviewDecision,statusCheckRollup\n"
+		if string(recorded) != wantInvoked {
+			t.Errorf("gh invocation = %q, want %q", string(recorded), wantInvoked)
+		}
+	})
+
+	t.Run("returns errGHNotFound when gh is missing from PATH", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+
+		_, err := fetchPRViaGH(t.Context(), t.TempDir())
+		if !errors.Is(err, errGHNotFound) {
+			t.Errorf("fetchPRViaGH() error = %v, want %v", err, errGHNotFound)
+		}
+	})
+
+	t.Run("maps no pull requests stderr to errNoPR", func(t *testing.T) {
+		writeFakeGH(t, `printf 'no pull requests found for branch "main"\n' >&2; exit 1`)
+
+		_, err := fetchPRViaGH(t.Context(), t.TempDir())
+		if !errors.Is(err, errNoPR) {
+			t.Errorf("fetchPRViaGH() error = %v, want %v", err, errNoPR)
+		}
+	})
+
+	t.Run("maps auth required stderr to errGHUnavailable", func(t *testing.T) {
+		writeFakeGH(t, `printf 'To get started with GitHub CLI, please run:  gh auth login\n' >&2; exit 1`)
+
+		_, err := fetchPRViaGH(t.Context(), t.TempDir())
+		if !errors.Is(err, errGHUnavailable) {
+			t.Errorf("fetchPRViaGH() error = %v, want %v", err, errGHUnavailable)
+		}
+	})
+
+	t.Run("returns error on invalid JSON", func(t *testing.T) {
+		writeFakeGH(t, `printf 'not json'`)
+
+		_, err := fetchPRViaGH(t.Context(), t.TempDir())
+		if err == nil {
+			t.Fatal("fetchPRViaGH() error = nil, want decode error")
+		}
+	})
 }

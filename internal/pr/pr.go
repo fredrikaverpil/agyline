@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -243,15 +244,35 @@ func checkKey(c statusCheck) string {
 	return ""
 }
 
-// isNewerCheck reports whether candidate should replace existing.
-// Compares StartedAt timestamps when both parse as RFC3339; otherwise prefers candidate.
-func isNewerCheck(candidate, existing statusCheck) bool {
-	t1, err1 := time.Parse(time.RFC3339, strings.TrimSpace(candidate.StartedAt))
-	t2, err2 := time.Parse(time.RFC3339, strings.TrimSpace(existing.StartedAt))
-	if err1 == nil && err2 == nil {
-		return !t1.Before(t2)
+// parseStartedAt parses an RFC3339 StartedAt timestamp, treating empty,
+// unparseable, and zero-value timestamps (e.g. 0001-01-01T00:00:00Z from gh)
+// as missing.
+func parseStartedAt(raw string) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(raw))
+	if err != nil || t.IsZero() {
+		return time.Time{}, false
 	}
-	return true
+	return t, true
+}
+
+// isNewerCheck reports whether candidate should replace existing.
+// Compares valid StartedAt timestamps when both are present. When only one
+// check lacks a timestamp, prefers an unfinished (pending) untimestamped check
+// (e.g. a queued rerun) over a timestamped check; otherwise prefers the
+// timestamped check. When neither has a timestamp, prefers candidate.
+func isNewerCheck(candidate, existing statusCheck) bool {
+	t1, ok1 := parseStartedAt(candidate.StartedAt)
+	t2, ok2 := parseStartedAt(existing.StartedAt)
+	switch {
+	case ok1 && ok2:
+		return !t1.Before(t2)
+	case !ok1 && ok2:
+		return isPendingCheck(candidate)
+	case ok1 && !ok2:
+		return !isPendingCheck(existing)
+	default:
+		return isPendingCheck(candidate) || !isPendingCheck(existing)
+	}
 }
 
 // hasFailingCheck reports whether any check run or status context has failed or been cancelled.
@@ -271,18 +292,21 @@ func hasFailingCheck(checks []statusCheck) bool {
 
 // hasPendingCheck reports whether any check run or status context is still running, queued, or stale.
 func hasPendingCheck(checks []statusCheck) bool {
-	for _, c := range checks {
-		switch strings.ToUpper(strings.TrimSpace(c.Status)) {
-		case "QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED":
-			return true
-		}
-		if strings.EqualFold(strings.TrimSpace(c.Conclusion), "STALE") {
-			return true
-		}
-		switch strings.ToUpper(strings.TrimSpace(c.State)) {
-		case "PENDING", "EXPECTED":
-			return true
-		}
+	return slices.ContainsFunc(checks, isPendingCheck)
+}
+
+// isPendingCheck reports whether a single check run or status context is still running, queued, or stale.
+func isPendingCheck(c statusCheck) bool {
+	switch strings.ToUpper(strings.TrimSpace(c.Status)) {
+	case "QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED":
+		return true
+	}
+	if strings.EqualFold(strings.TrimSpace(c.Conclusion), "STALE") {
+		return true
+	}
+	switch strings.ToUpper(strings.TrimSpace(c.State)) {
+	case "PENDING", "EXPECTED":
+		return true
 	}
 	return false
 }
