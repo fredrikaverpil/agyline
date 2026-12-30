@@ -139,16 +139,17 @@ Key components:
   `Google Antigravity for enterprises`, `Vertex Gemini API`, and
   `Gemini Enterprise`); Workspace/Team/Business plans fetch
   `https://www.google.com/appsstatus/dashboard/incidents.json` (filtering
-  `Gemini`). Cached in `/tmp/agyline/status.json` with 2min OK TTL and 30s fail
-  TTL. Shows an OSC 8 hyperlinked orange fire icon with severity bars during
-  active incidents: `🔥▂` (minor), `🔥▄▂` (major), `🔥▆▄▂` (critical). Hidden
-  when all tracked services are operational.
+  `Gemini`). Cached in `/tmp/agyline/status.json` with 2min OK TTL, 30s fail
+  TTL, and an in-flight lock to avoid duplicate fetches. Shows an OSC 8
+  hyperlinked orange fire icon with severity bars during active incidents:
+  `🔥▂` (minor), `🔥▄▂` (major), `🔥▆▄▂` (critical). Hidden when all tracked
+  services are operational.
 - **Update check:** Fetches
   `https://api.github.com/repos/fredrikaverpil/agyline/releases/latest` (GitHub
-  API, no auth required). Cached in `/tmp/agyline/update.json` with 24h OK TTL
-  and 15s fail TTL. Shows an OSC 8 hyperlinked green `↑` when a newer release is
-  available. Hidden when already on the latest version or when the version
-  cannot be determined (e.g. `(devel)`, `(unknown)`).
+  API, no auth required). Cached in `/tmp/agyline/update.json` with 24h OK TTL,
+  15min fail TTL, and an in-flight lock. Shows an OSC 8 hyperlinked green `↑`
+  when a newer release is available. Hidden when already on the latest version
+  or when the version cannot be determined (e.g. `(devel)`, `(unknown)`).
 - **Session cost:** Displays `cost.total_usd` as `$X.XX` when `-cost` is enabled
   and spend is greater than zero.
 - **Working directory & git branch:** Opt-in `-cwd` shows the last path segment
