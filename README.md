@@ -152,10 +152,10 @@ Key components:
 - **Session cost:** Displays `cost.total_usd` as `$X.XX` when `-cost` is enabled
   and spend is greater than zero.
 - **Working directory & git branch:** Opt-in `-cwd` shows the last path segment
-  from `cwd` in stdin JSON; opt-in `-git-branch` runs
-  `git -C <dir> symbolic-ref --short HEAD` (supporting subdirectories,
-  worktrees, and submodules). Both truncate with an ellipsis to their configured
-  max length.
+  from `cwd` in stdin JSON; opt-in `-git-branch` uses `vcs.branch` from stdin
+  when present and falls back to `git -C <dir> symbolic-ref --short HEAD`
+  (supporting subdirectories, worktrees, and submodules). Both truncate with an
+  ellipsis to their configured max length.
 - **Debug mode:** Pass `-debug` to write warnings and errors to
   `/tmp/agyline/debug.log` and dump the latest stdin JSON payload to
   `/tmp/agyline/stdin.json`.
