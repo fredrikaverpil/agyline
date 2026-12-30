@@ -86,14 +86,18 @@ Key components:
   `model.effort` is set, while keeping planner variants such as
   `Orchestrator (Neon)` intact. Pass `-effort` to show lowercase effort in
   parentheses.
-- **Context bar:** 5-char width using `█`/`░` backed by `agy`'s
-  `context_window.used_percentage` (aligned with `agy`'s auto-compaction
-  ceiling, e.g. 512k on a 1M window). Color zones inspired by
-  [Dax Horthy's "dumb zone" theory](https://www.youtube.com/watch?v=rmvDxxNubIg&t=493s):
+- **Context bar:** 5-char width using `█`/`░` with four color zones inspired by
+  [Dax Horthy's "dumb zone" theory](https://www.youtube.com/watch?v=rmvDxxNubIg&t=493s).
+  The bar shows the share of the full `context_window_size`
+  (`total_input_tokens / context_window_size`), so 20% on a 1M window lines up
+  with the 200k `🥵` indicator:
   - **Smart** (green, 0–40%) — model performs at full capability
   - **Dumb** (yellow, 41–60%) — quality starts to degrade
-  - **Danger** (orange, 61–79%) — significant quality loss
-  - **Near compaction** (red + `⚠️`, ≥80%) — approaching auto-compaction
+  - **Danger** (orange, 61%+) — significant quality loss
+  - **Near compaction** (red + `⚠️`) — at 80% of `agy`'s auto-compaction
+    ceiling, which takes precedence over the other zones. Derived from `agy`'s
+    `used_percentage`, so it starts at 39% (~410k tokens) for a 512k ceiling on
+    a 1M window and automatically follows `AGY_CLI_AUTO_COMPACT_OVERRIDE`.
 - **Extended context indicator:** A `🥵` appears on the context bar when
   `exceeds_200k_tokens` is `true`, signaling the session has entered extended
   context territory where model quality may degrade.
