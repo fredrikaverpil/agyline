@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.0](https://github.com/fredrikaverpil/agyline/compare/v0.2.0...v0.3.0) (2026-12-30)
+
+
+### Features
+
+* add optional current branch PR indicator on line 2 ([#8](https://github.com/fredrikaverpil/agyline/issues/8)) ([d393af1](https://github.com/fredrikaverpil/agyline/commit/d393af15db1ac769989c58780eb904dc5354a635))
+
+
+### Bug Fixes
+
+* **debug:** write stdin.json atomically and avoid debug.log truncation race ([#11](https://github.com/fredrikaverpil/agyline/issues/11)) ([8ff4824](https://github.com/fredrikaverpil/agyline/commit/8ff482458db23b28e8be8cf5dcc2eb43b6edade0))
+* **pr:** treat zero StartedAt as missing in isNewerCheck ([#14](https://github.com/fredrikaverpil/agyline/issues/14)) ([178bff0](https://github.com/fredrikaverpil/agyline/commit/178bff011f5491ebc8b70907a549a6d074fd750a))
+
+
+### Performance Improvements
+
+* deduplicate status and update refreshes with cachelock ([#12](https://github.com/fredrikaverpil/agyline/issues/12)) ([7a0ff52](https://github.com/fredrikaverpil/agyline/commit/7a0ff52f24a8dfee265fe71020211c2871c5f5d3))
+* **git:** skip git lookup when vcs.type is not git ([#16](https://github.com/fredrikaverpil/agyline/issues/16)) ([e9691da](https://github.com/fredrikaverpil/agyline/commit/e9691da2521732bba704e0c9170eb59bee320065))
+
 ## [0.2.0](https://github.com/fredrikaverpil/agyline/compare/v0.1.0...v0.2.0) (2026-12-30)
 
 
