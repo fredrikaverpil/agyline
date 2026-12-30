@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/fredrikaverpil/agyline/internal/git"
+	"github.com/fredrikaverpil/agyline/internal/jsonfile"
 	"github.com/fredrikaverpil/agyline/internal/paths"
 	"github.com/fredrikaverpil/agyline/internal/pr"
 	"github.com/fredrikaverpil/agyline/internal/render"
@@ -101,10 +103,7 @@ func runMain() int {
 	log.SetFlags(log.Ldate | log.Ltime)
 	_ = os.MkdirAll(paths.CacheDir(), 0o700)
 	if *debug {
-		// Truncate if over 1MB to prevent unbounded growth.
-		if info, err := os.Stat(debugLogFile); err == nil && info.Size() > 1024*1024 {
-			_ = os.Truncate(debugLogFile, 0)
-		}
+		rotateLog(debugLogFile, 1024*1024)
 		f, err := os.OpenFile(debugLogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		if err == nil {
 			log.SetOutput(f)
@@ -133,6 +132,20 @@ func runMain() int {
 		return 1
 	}
 	return 0
+}
+
+// rotateLog removes path when it exceeds maxBytes. On Unix, unlinking lets
+// concurrent O_APPEND writers finish against the old inode; if removal fails
+// for a reason other than ErrNotExist (e.g. an open handle on Windows), it
+// falls back to truncating in place.
+func rotateLog(path string, maxBytes int64) {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() <= maxBytes {
+		return
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		_ = os.Truncate(path, 0)
+	}
 }
 
 func run(cfg config) error {
@@ -189,7 +202,7 @@ func readStdin(cfg config) (stdin.Data, error) {
 		return stdin.Data{}, fmt.Errorf("read stdin: %w", err)
 	}
 	if cfg.debug {
-		_ = os.WriteFile(paths.CacheFile("stdin.json"), input, 0o600)
+		jsonfile.WriteBytes(paths.CacheFile("stdin.json"), input)
 	}
 	data, err := stdin.Parse(input)
 	if err != nil {

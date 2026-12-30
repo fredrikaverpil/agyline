@@ -41,6 +41,33 @@ func TestReadNotFound(t *testing.T) {
 	}
 }
 
+func TestWriteBytes(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "raw.json")
+
+	WriteBytes(path, []byte(`{"v":1}`))
+	want := `{"v":2}`
+	WriteBytes(path, []byte(want))
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v", err)
+	}
+	if string(got) != want {
+		t.Errorf("ReadFile() = %q, want %q", string(got), want)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "raw.json" {
+		t.Errorf("unexpected leftover files in dir: %v", entries)
+	}
+}
+
 func TestReadInvalidJSON(t *testing.T) {
 	t.Parallel()
 
