@@ -389,7 +389,7 @@ func TestReadStatusCache(t *testing.T) {
 		}
 		jsonfile.Write(cachePath, entry)
 
-		got, err := readCache(cachePath, FeedCloud)
+		got, _, err := readCache(cachePath, FeedCloud)
 		if err != nil {
 			t.Fatalf("readCache() error = %v", err)
 		}
@@ -410,13 +410,16 @@ func TestReadStatusCache(t *testing.T) {
 		}
 		jsonfile.Write(cachePath, entry)
 
-		_, err := readCache(cachePath, FeedWorkspace)
+		_, stale, err := readCache(cachePath, FeedWorkspace)
 		if err == nil {
 			t.Error("readCache() error = nil, want feed mismatch error")
 		}
+		if stale != nil {
+			t.Errorf("readCache() stale = %+v, want nil on feed mismatch", stale)
+		}
 	})
 
-	t.Run("expired cache returns error", func(t *testing.T) {
+	t.Run("expired cache returns stale data and error", func(t *testing.T) {
 		t.Parallel()
 		cachePath := filepath.Join(t.TempDir(), "status.json")
 
@@ -428,9 +431,33 @@ func TestReadStatusCache(t *testing.T) {
 		}
 		jsonfile.Write(cachePath, entry)
 
-		_, err := readCache(cachePath, FeedCloud)
-		if err == nil {
-			t.Error("readCache() error = nil, want error (expired)")
+		_, stale, err := readCache(cachePath, FeedCloud)
+		if !errors.Is(err, errCacheExpired) {
+			t.Errorf("readCache() error = %v, want %v", err, errCacheExpired)
+		}
+		if stale == nil || stale.Indicator != "minor" {
+			t.Errorf("readCache() stale = %+v, want indicator=minor", stale)
+		}
+	})
+
+	t.Run("very old expired cache drops stale data", func(t *testing.T) {
+		t.Parallel()
+		cachePath := filepath.Join(t.TempDir(), "status.json")
+
+		entry := cacheEntry{
+			Timestamp: time.Now().Add(-maxStaleAge - time.Minute).Unix(),
+			OK:        true,
+			Feed:      FeedCloud,
+			Data:      &Response{Indicator: "major"},
+		}
+		jsonfile.Write(cachePath, entry)
+
+		_, stale, err := readCache(cachePath, FeedCloud)
+		if !errors.Is(err, errCacheExpired) {
+			t.Errorf("readCache() error = %v, want %v", err, errCacheExpired)
+		}
+		if stale != nil {
+			t.Errorf("readCache() stale = %+v, want nil past maxStaleAge", stale)
 		}
 	})
 
@@ -445,7 +472,7 @@ func TestReadStatusCache(t *testing.T) {
 		}
 		jsonfile.Write(cachePath, entry)
 
-		_, err := readCache(cachePath, FeedWorkspace)
+		_, _, err := readCache(cachePath, FeedWorkspace)
 		if !errors.Is(err, errCachedFailure) {
 			t.Errorf("readCache() error = %v, want %v", err, errCachedFailure)
 		}
@@ -462,12 +489,9 @@ func TestReadStatusCache(t *testing.T) {
 		}
 		jsonfile.Write(cachePath, entry)
 
-		_, err := readCache(cachePath, FeedWorkspace)
-		if err == nil {
-			t.Error("readCache() error = nil, want error (expired)")
-		}
-		if errors.Is(err, errCachedFailure) {
-			t.Errorf("readCache() error = %v, want expired error (not sentinel)", err)
+		_, _, err := readCache(cachePath, FeedWorkspace)
+		if !errors.Is(err, errCacheExpired) {
+			t.Errorf("readCache() error = %v, want %v", err, errCacheExpired)
 		}
 	})
 
@@ -483,7 +507,7 @@ func TestReadStatusCache(t *testing.T) {
 		}
 		jsonfile.Write(cachePath, entry)
 
-		_, err := readCache(cachePath, FeedCloud)
+		_, _, err := readCache(cachePath, FeedCloud)
 		if err == nil {
 			t.Error("readCache() error = nil, want error for nil data")
 		}
@@ -643,6 +667,95 @@ func TestFetch(t *testing.T) {
 		}
 		if got != nil {
 			t.Errorf("second Fetch() = %+v, want nil", got)
+		}
+	})
+
+	t.Run("active lock returns stale incident without duplicate fetch", func(t *testing.T) {
+		called := false
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			called = true
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		defer srv.Close()
+
+		orig := cloudIncidentsURL
+		cloudIncidentsURL = srv.URL
+		t.Cleanup(func() { cloudIncidentsURL = orig })
+
+		cachePath := filepath.Join(t.TempDir(), "status.json")
+		jsonfile.Write(cachePath, cacheEntry{
+			Timestamp: time.Now().Add(-ttlOK - time.Second).Unix(),
+			OK:        true,
+			Feed:      FeedCloud,
+			Data:      &Response{Indicator: "major", Description: "Disruption", URL: cloudDashboardURL},
+		})
+		if err := os.WriteFile(cachePath+".lock", nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := Fetch(ctx, "Gemini Enterprise", cachePath)
+		if err != nil {
+			t.Fatalf("Fetch() error = %v", err)
+		}
+		if called {
+			t.Error("Fetch() hit API while lock was held")
+		}
+		if got == nil || got.Indicator != "major" {
+			t.Errorf("Fetch() = %+v, want stale major incident", got)
+		}
+	})
+
+	t.Run("transient failure clears stale incident", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		defer srv.Close()
+
+		orig := cloudIncidentsURL
+		cloudIncidentsURL = srv.URL
+		t.Cleanup(func() { cloudIncidentsURL = orig })
+
+		cachePath := filepath.Join(t.TempDir(), "status.json")
+		jsonfile.Write(cachePath, cacheEntry{
+			Timestamp: time.Now().Add(-ttlOK - time.Second).Unix(),
+			OK:        true,
+			Feed:      FeedCloud,
+			Data:      &Response{Indicator: "major", Description: "Disruption", URL: cloudDashboardURL},
+		})
+
+		got, err := Fetch(ctx, "Gemini Enterprise", cachePath)
+		if err == nil {
+			t.Fatal("Fetch() error = nil, want error")
+		}
+		if got != nil {
+			t.Errorf("Fetch() = %+v, want nil on transient failure", got)
+		}
+
+		got2, err := Fetch(ctx, "Gemini Enterprise", cachePath)
+		if err != nil || got2 != nil {
+			t.Errorf("second Fetch() = (%+v, %v), want (nil, nil)", got2, err)
+		}
+	})
+
+	t.Run("unwritable cache dir fails closed without fetching", func(t *testing.T) {
+		called := false
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			called = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		orig := cloudIncidentsURL
+		cloudIncidentsURL = srv.URL
+		t.Cleanup(func() { cloudIncidentsURL = orig })
+
+		cachePath := filepath.Join(t.TempDir(), "missing-dir", "status.json")
+		got, err := Fetch(ctx, "Gemini Enterprise", cachePath)
+		if err != nil || got != nil {
+			t.Fatalf("Fetch() = (%+v, %v), want (nil, nil)", got, err)
+		}
+		if called {
+			t.Error("Fetch() hit API when lock could not be created")
 		}
 	})
 

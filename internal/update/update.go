@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fredrikaverpil/agyline/internal/cachelock"
 	"github.com/fredrikaverpil/agyline/internal/jsonfile"
 )
 
@@ -28,12 +29,16 @@ var releaseURL = "https://api.github.com/repos/fredrikaverpil/agyline/releases/l
 
 const (
 	ioTimeout = 5 * time.Second
+	lockTTL   = ioTimeout + 2*time.Second
 
 	ttlOK   = 24 * time.Hour
-	ttlFail = 15 * time.Second
+	ttlFail = 15 * time.Minute
 )
 
-var errCachedFailure = errors.New("cached release failure")
+var (
+	errCacheExpired  = errors.New("cache expired")
+	errCachedFailure = errors.New("cached release failure")
+)
 
 // Response is the relevant subset of the GitHub releases API response.
 type Response struct {
@@ -46,31 +51,42 @@ func ReadResponse(path string) (*Response, error) {
 }
 
 // Fetch checks for a newer release via the GitHub API with caching.
-// Returns non-nil only when a newer version exists.
+// Returns non-nil only when a newer version exists. Preserves and returns
+// stale cached release info on lock contention or transient fetch failures.
 func Fetch(ctx context.Context, currentVersion, cachePath string) (*Response, error) {
-	cached, err := readCache(cachePath)
-	if err == nil {
-		if NewerAvailable(currentVersion, cached.TagName) {
-			return cached, nil
-		}
-		return nil, nil
+	cached, stale, err := readCache(cachePath)
+	if err == nil || errors.Is(err, errCachedFailure) {
+		return newerResponse(currentVersion, cached), nil
 	}
-	if errors.Is(err, errCachedFailure) {
-		return nil, nil
+
+	releaseLock, ok := cachelock.Acquire(cachePath+".lock", lockTTL)
+	if !ok {
+		return newerResponse(currentVersion, stale), nil
+	}
+	defer releaseLock()
+
+	// Re-check cache in case another process populated it just before we acquired the lock.
+	if cached, stale, err = readCache(cachePath); err == nil || errors.Is(err, errCachedFailure) {
+		return newerResponse(currentVersion, cached), nil
 	}
 
 	log.Printf("update: fetching")
 	release, fetchErr := fetchReleaseAPI(ctx)
 	if fetchErr != nil {
-		writeCache(cachePath, nil, false)
-		return nil, fmt.Errorf("fetch release API: %w", fetchErr)
+		writeCache(cachePath, stale, false)
+		return newerResponse(currentVersion, stale), fmt.Errorf("fetch release API: %w", fetchErr)
 	}
 
 	writeCache(cachePath, release, true)
-	if NewerAvailable(currentVersion, release.TagName) {
-		return release, nil
+	return newerResponse(currentVersion, release), nil
+}
+
+// newerResponse returns resp when its tag is newer than currentVersion.
+func newerResponse(currentVersion string, resp *Response) *Response {
+	if resp == nil || !NewerAvailable(currentVersion, resp.TagName) {
+		return nil
 	}
-	return nil, nil
+	return resp
 }
 
 // FetchAsync checks for a newer release in a goroutine. Results are written to *out.
@@ -120,23 +136,25 @@ func parseSemver(v string) ([3]int, bool) {
 }
 
 // readCache reads and validates the cached release data.
-func readCache(cachePath string) (*Response, error) {
+// When an entry has expired, its previous Data is returned as stale so a caller
+// that loses the refresh lock can still render it.
+func readCache(cachePath string) (cached, stale *Response, err error) {
 	entry, err := jsonfile.Read[cacheEntry](cachePath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	age := time.Since(time.Unix(entry.Timestamp, 0))
 	if entry.OK && age < ttlOK {
 		if entry.Data == nil {
-			return nil, errors.New("cache hit but no data")
+			return nil, nil, errors.New("cache hit but no data")
 		}
-		return entry.Data, nil
+		return entry.Data, nil, nil
 	}
 	if !entry.OK && age < ttlFail {
-		return nil, errCachedFailure
+		return entry.Data, nil, errCachedFailure
 	}
-	return nil, errors.New("cache expired")
+	return nil, entry.Data, errCacheExpired
 }
 
 // writeCache writes release data to the cache file.

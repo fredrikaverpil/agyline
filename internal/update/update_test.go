@@ -101,7 +101,7 @@ func TestReadUpdateCache(t *testing.T) {
 		}
 		jsonfile.Write(cachePath, entry)
 
-		got, err := readCache(cachePath)
+		got, _, err := readCache(cachePath)
 		if err != nil {
 			t.Fatalf("readCache() error = %v", err)
 		}
@@ -110,7 +110,7 @@ func TestReadUpdateCache(t *testing.T) {
 		}
 	})
 
-	t.Run("expired cache returns error", func(t *testing.T) {
+	t.Run("expired cache returns stale data and error", func(t *testing.T) {
 		t.Parallel()
 		cachePath := filepath.Join(t.TempDir(), "update.json")
 
@@ -122,9 +122,12 @@ func TestReadUpdateCache(t *testing.T) {
 		}
 		jsonfile.Write(cachePath, entry)
 
-		_, err := readCache(cachePath)
-		if err == nil {
-			t.Error("readCache() error = nil, want error (expired)")
+		_, stale, err := readCache(cachePath)
+		if !errors.Is(err, errCacheExpired) {
+			t.Errorf("readCache() error = %v, want %v", err, errCacheExpired)
+		}
+		if stale == nil || stale.TagName != "v0.13.0" {
+			t.Errorf("readCache() stale = %+v, want tag_name=v0.13.0", stale)
 		}
 	})
 
@@ -133,12 +136,12 @@ func TestReadUpdateCache(t *testing.T) {
 		cachePath := filepath.Join(t.TempDir(), "update.json")
 
 		entry := cacheEntry{
-			Timestamp: time.Now().Unix(),
+			Timestamp: time.Now().Add(-10 * time.Minute).Unix(),
 			OK:        false,
 		}
 		jsonfile.Write(cachePath, entry)
 
-		_, err := readCache(cachePath)
+		_, _, err := readCache(cachePath)
 		if !errors.Is(err, errCachedFailure) {
 			t.Errorf("readCache() error = %v, want %v", err, errCachedFailure)
 		}
@@ -154,12 +157,9 @@ func TestReadUpdateCache(t *testing.T) {
 		}
 		jsonfile.Write(cachePath, entry)
 
-		_, err := readCache(cachePath)
-		if err == nil {
-			t.Error("readCache() error = nil, want error (expired)")
-		}
-		if errors.Is(err, errCachedFailure) {
-			t.Errorf("readCache() error = %v, want cache expired (not sentinel)", err)
+		_, _, err := readCache(cachePath)
+		if !errors.Is(err, errCacheExpired) {
+			t.Errorf("readCache() error = %v, want %v", err, errCacheExpired)
 		}
 	})
 
@@ -174,7 +174,7 @@ func TestReadUpdateCache(t *testing.T) {
 		}
 		jsonfile.Write(cachePath, entry)
 
-		_, err := readCache(cachePath)
+		_, _, err := readCache(cachePath)
 		if err == nil {
 			t.Error("readCache() error = nil, want error for nil data")
 		}
@@ -306,6 +306,101 @@ func TestFetch(t *testing.T) {
 		_, err := Fetch(ctx, "v0.13.0", cachePath)
 		if err == nil {
 			t.Fatal("Fetch() error = nil, want error")
+		}
+	})
+
+	t.Run("transient failure preserves stale newer release during fail TTL", func(t *testing.T) {
+		calls := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			calls++
+			w.WriteHeader(http.StatusForbidden)
+		}))
+		defer srv.Close()
+
+		orig := releaseURL
+		releaseURL = srv.URL
+		t.Cleanup(func() { releaseURL = orig })
+
+		cachePath := filepath.Join(t.TempDir(), "update.json")
+		jsonfile.Write(cachePath, cacheEntry{
+			Timestamp: time.Now().Add(-ttlOK - time.Second).Unix(),
+			OK:        true,
+			Data:      &Response{TagName: "v0.14.0"},
+		})
+
+		got1, err := Fetch(ctx, "v0.13.0", cachePath)
+		if err == nil {
+			t.Fatal("first Fetch() error = nil, want error")
+		}
+		if got1 == nil || got1.TagName != "v0.14.0" {
+			t.Fatalf("first Fetch() = %+v, want stale v0.14.0", got1)
+		}
+
+		got2, err := Fetch(ctx, "v0.13.0", cachePath)
+		if err != nil {
+			t.Fatalf("second Fetch() error = %v, want nil", err)
+		}
+		if got2 == nil || got2.TagName != "v0.14.0" {
+			t.Fatalf("second Fetch() = %+v, want cached stale v0.14.0", got2)
+		}
+		if calls != 1 {
+			t.Errorf("API calls = %d, want 1", calls)
+		}
+	})
+
+	t.Run("active lock returns stale newer release without duplicate fetch", func(t *testing.T) {
+		called := false
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			called = true
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		defer srv.Close()
+
+		orig := releaseURL
+		releaseURL = srv.URL
+		t.Cleanup(func() { releaseURL = orig })
+
+		cachePath := filepath.Join(t.TempDir(), "update.json")
+		jsonfile.Write(cachePath, cacheEntry{
+			Timestamp: time.Now().Add(-ttlOK - time.Second).Unix(),
+			OK:        true,
+			Data:      &Response{TagName: "v0.14.0"},
+		})
+		if err := os.WriteFile(cachePath+".lock", nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := Fetch(ctx, "v0.13.0", cachePath)
+		if err != nil {
+			t.Fatalf("Fetch() error = %v", err)
+		}
+		if called {
+			t.Error("Fetch() hit API while lock was held")
+		}
+		if got == nil || got.TagName != "v0.14.0" {
+			t.Errorf("Fetch() = %+v, want stale tag_name=v0.14.0", got)
+		}
+	})
+
+	t.Run("unwritable cache dir fails closed without fetching", func(t *testing.T) {
+		called := false
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			called = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		orig := releaseURL
+		releaseURL = srv.URL
+		t.Cleanup(func() { releaseURL = orig })
+
+		cachePath := filepath.Join(t.TempDir(), "missing-dir", "update.json")
+		got, err := Fetch(ctx, "v0.13.0", cachePath)
+		if err != nil || got != nil {
+			t.Fatalf("Fetch() = (%+v, %v), want (nil, nil)", got, err)
+		}
+		if called {
+			t.Error("Fetch() hit API when lock could not be created")
 		}
 	})
 }

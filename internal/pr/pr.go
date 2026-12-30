@@ -9,12 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/fredrikaverpil/agyline/internal/cachelock"
 	"github.com/fredrikaverpil/agyline/internal/jsonfile"
 )
 
@@ -111,11 +111,11 @@ func Fetch(ctx context.Context, dir, branch, cachePath string) (*Response, error
 		return cached, nil
 	}
 
-	lockPath := cachePath + ".lock"
-	if !acquireLock(lockPath) {
+	release, ok := cachelock.Acquire(cachePath+".lock", lockTTL)
+	if !ok {
 		return stale, nil
 	}
-	defer func() { _ = os.Remove(lockPath) }()
+	defer release()
 
 	// Re-check cache in case another process populated it just before we acquired the lock.
 	if cached, stale, err = readCache(cachePath); err == nil || errors.Is(err, errCachedFailure) {
@@ -323,37 +323,6 @@ func writeCache(cachePath string, resp *Response, ok, unavailable bool) {
 		Unavailable: unavailable,
 		Data:        resp,
 	})
-}
-
-// acquireLock atomically creates lockPath to deduplicate concurrent refreshes.
-// Fails closed (returns false) if another process holds a fresh lock or if the
-// lock file cannot be created. Stale locks older than lockTTL are reclaimed once.
-func acquireLock(lockPath string) bool {
-	if createLock(lockPath) {
-		return true
-	}
-	info, err := os.Stat(lockPath)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return createLock(lockPath)
-		}
-		return false
-	}
-	if time.Since(info.ModTime()) <= lockTTL {
-		return false
-	}
-	_ = os.Remove(lockPath)
-	return createLock(lockPath)
-}
-
-// createLock attempts an atomic exclusive create of lockPath.
-func createLock(lockPath string) bool {
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return false
-	}
-	_ = f.Close()
-	return true
 }
 
 // fetchPRViaGH invokes `gh pr view` for the current branch in dir.
