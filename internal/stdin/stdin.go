@@ -4,6 +4,7 @@ package stdin
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -46,6 +47,7 @@ type Data struct {
 	Model         *Model `json:"model"`
 	ContextWindow struct {
 		ContextWindowSize int      `json:"context_window_size"`
+		TotalInputTokens  *int     `json:"total_input_tokens"`
 		UsedPercentage    *float64 `json:"used_percentage"`
 	} `json:"context_window"`
 	Exceeds200kTokens *bool                  `json:"exceeds_200k_tokens"`
@@ -94,9 +96,26 @@ func (d Data) ModelName(showEffort bool) string {
 	return name
 }
 
-// ContextUsedPct returns the context window used percentage reported by agy, or nil when unknown.
-func (d Data) ContextUsedPct() *float64 {
-	return d.ContextWindow.UsedPercentage
+// ContextPct returns the share of the full context window in use, in percent, or nil when unknown.
+func (d Data) ContextPct() *float64 {
+	cw := d.ContextWindow
+	if cw.TotalInputTokens == nil || cw.ContextWindowSize <= 0 {
+		return nil
+	}
+	pct := float64(*cw.TotalInputTokens) / float64(cw.ContextWindowSize) * 100
+	return &pct
+}
+
+// CompactWindow returns the auto-compact window in tokens, at most the context window, or 0 when unknown.
+// agy's used_percentage is relative to it.
+func (d Data) CompactWindow() int {
+	cw := d.ContextWindow
+	if cw.TotalInputTokens == nil || *cw.TotalInputTokens <= 0 ||
+		cw.UsedPercentage == nil || *cw.UsedPercentage <= 0 ||
+		cw.ContextWindowSize <= 0 {
+		return 0
+	}
+	return min(int(math.Round(float64(*cw.TotalInputTokens) / *cw.UsedPercentage * 100)), cw.ContextWindowSize)
 }
 
 // Exceeds200k reports whether the conversation context has exceeded 200,000 tokens.

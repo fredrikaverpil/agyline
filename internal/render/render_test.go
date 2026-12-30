@@ -12,31 +12,80 @@ import (
 	"github.com/fredrikaverpil/agyline/internal/update"
 )
 
-func TestContextColor(t *testing.T) {
+func TestContextColorFunc(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		pct  int
-		want string
+		name    string
+		warnPct int
+		pct     int
+		want    string
 	}{
-		{name: "smart zone 0%", pct: 0, want: Green},
-		{name: "smart zone 40%", pct: 40, want: Green},
-		{name: "dumb zone 41%", pct: 41, want: Yellow},
-		{name: "dumb zone 60%", pct: 60, want: Yellow},
-		{name: "danger zone 61%", pct: 61, want: Orange},
-		{name: "danger zone 79%", pct: 79, want: Orange},
-		{name: "near compaction 80%", pct: 80, want: Red},
-		{name: "near compaction 100%", pct: 100, want: Red},
+		{name: "smart zone 0%", warnPct: 80, pct: 0, want: Green},
+		{name: "smart zone 40%", warnPct: 80, pct: 40, want: Green},
+		{name: "dumb zone 41%", warnPct: 80, pct: 41, want: Yellow},
+		{name: "dumb zone 60%", warnPct: 80, pct: 60, want: Yellow},
+		{name: "danger zone 61%", warnPct: 80, pct: 61, want: Orange},
+		{name: "danger zone 79%", warnPct: 80, pct: 79, want: Orange},
+		{name: "near compaction 80%", warnPct: 80, pct: 80, want: Red},
+		{name: "near compaction 100%", warnPct: 80, pct: 100, want: Red},
+		{name: "below custom warnPct 38%", warnPct: 39, pct: 38, want: Green},
+		{name: "at custom warnPct 39% overrides green", warnPct: 39, pct: 39, want: Red},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := ContextColor(tt.pct)
+			got := ContextColorFunc(tt.warnPct)(tt.pct)
 			if got != tt.want {
-				t.Errorf("ContextColor(%d) = %q, want %q", tt.pct, got, tt.want)
+				t.Errorf("ContextColorFunc(%d)(%d) = %q, want %q", tt.warnPct, tt.pct, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestContextWarnPct(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name              string
+		compactWindow     int
+		contextWindowSize int
+		want              int
+	}{
+		{
+			name:              "default full window",
+			contextWindowSize: 1048576,
+			want:              80,
+		},
+		{
+			name:              "512k compact window on 1M",
+			compactWindow:     512000,
+			contextWindowSize: 1048576,
+			want:              39,
+		},
+		{
+			name:              "missing context window size warns at 80%",
+			compactWindow:     512000,
+			contextWindowSize: 0,
+			want:              80,
+		},
+		{
+			name:              "small compact window clamps to 1%",
+			compactWindow:     1,
+			contextWindowSize: 1048576,
+			want:              1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := contextWarnPct(tt.compactWindow, tt.contextWindowSize)
+			if got != tt.want {
+				t.Errorf("contextWarnPct(%d, %d) = %d, want %d", tt.compactWindow, tt.contextWindowSize, got, tt.want)
 			}
 		})
 	}
@@ -603,16 +652,16 @@ func TestBuild(t *testing.T) {
 			omitSubstr: []string{"auto │"},
 		},
 		{
-			// BUG: at 39% of a 1M window (80% of agy's 512k compact ceiling), should show ⚠️ and color Red.
 			name: "near 512k compaction on 1M window",
 			params: Params{
 				PlanLabel:         "Pro",
 				Model:             "Gemini Neon",
 				ContextUsedPct:    f(39.0),
+				ContextWindowSize: 1048576,
+				CompactWindow:     512000,
 				Exceeds200kTokens: true,
 			},
-			wantSubstr: []string{Green + "█", "39% 🥵"},
-			omitSubstr: []string{"⚠️"},
+			wantSubstr: []string{Red + "█", "39% ⚠️ 🥵"},
 		},
 	}
 
