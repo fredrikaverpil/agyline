@@ -27,17 +27,12 @@ type payload struct {
 	} `json:"workspace"`
 	Version       string `json:"version"`
 	ContextWindow struct {
-		TotalInputTokens    int      `json:"total_input_tokens"`
-		TotalOutputTokens   int      `json:"total_output_tokens"`
-		ContextWindowSize   int      `json:"context_window_size"`
-		UsedPercentage      *float64 `json:"used_percentage"`
-		RemainingPercentage *float64 `json:"remaining_percentage"`
-		CurrentUsage        *struct {
-			InputTokens              int `json:"input_tokens"`
-			OutputTokens             int `json:"output_tokens"`
-			CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
-			CacheReadInputTokens     int `json:"cache_read_input_tokens"`
-		} `json:"current_usage"`
+		TotalInputTokens    int           `json:"total_input_tokens"`
+		TotalOutputTokens   int           `json:"total_output_tokens"`
+		ContextWindowSize   int           `json:"context_window_size"`
+		UsedPercentage      *float64      `json:"used_percentage"`
+		RemainingPercentage *float64      `json:"remaining_percentage"`
+		CurrentUsage        *CurrentUsage `json:"current_usage"`
 	} `json:"context_window"`
 	Exceeds200kTokens *bool `json:"exceeds_200k_tokens"`
 	Agent             *struct {
@@ -676,6 +671,78 @@ func TestCompactWindow(t *testing.T) {
 			got := data.CompactWindow()
 			if got != tt.want {
 				t.Errorf("CompactWindow() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCacheMiss(t *testing.T) {
+	t.Parallel()
+
+	readTestdata := func(t *testing.T, name string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	tests := []struct {
+		name  string
+		input string
+		want  bool
+	}{
+		{
+			name:  "nil current_usage",
+			input: `{"context_window":{"current_usage":null}}`,
+			want:  false,
+		},
+		{
+			name:  "zero input tokens",
+			input: `{"context_window":{"current_usage":{"input_tokens":0,"cache_read_input_tokens":0}}}`,
+			want:  false,
+		},
+		{
+			name:  "cold request with zero cache read",
+			input: `{"context_window":{"current_usage":{"input_tokens":500,"cache_read_input_tokens":0}}}`,
+			want:  true,
+		},
+		{
+			name: "cache creation tokens count toward total",
+			input: `{"context_window":{"current_usage":{"input_tokens":0,` +
+				`"cache_creation_input_tokens":1000,"cache_read_input_tokens":0}}}`,
+			want: true,
+		},
+		{
+			name:  "warm cache hit",
+			input: `{"context_window":{"current_usage":{"input_tokens":2124,"cache_read_input_tokens":61119}}}`,
+			want:  false,
+		},
+		{
+			name:  "stdin_pro_helium fixture is cold",
+			input: readTestdata(t, "stdin_pro_helium.json"),
+			want:  true,
+		},
+		{
+			name:  "stdin_pro_neon_fresh fixture has nil current_usage",
+			input: readTestdata(t, "stdin_pro_neon_fresh.json"),
+			want:  false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			data, err := Parse([]byte(tt.input))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := data.CacheMiss()
+			if got != tt.want {
+				t.Errorf("CacheMiss() = %v, want %v", got, tt.want)
 			}
 		})
 	}

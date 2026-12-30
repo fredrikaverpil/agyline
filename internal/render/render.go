@@ -38,6 +38,7 @@ type Params struct {
 	ContextWindowSize int
 	CompactWindow     int
 	Exceeds200kTokens bool
+	CacheMiss         bool
 	Quota5h           *stdin.QuotaBucket
 	QuotaWeekly       *stdin.QuotaBucket
 	Status            *status.Response
@@ -75,6 +76,9 @@ func buildAt(p Params, now time.Time) string {
 	}
 	if p.Exceeds200kTokens {
 		contextBar += " 🥵"
+	}
+	if p.CacheMiss {
+		contextBar += " 🥊"
 	}
 
 	quota5h := quotaBar(p.Quota5h, now)

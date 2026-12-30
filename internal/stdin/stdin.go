@@ -4,6 +4,7 @@ package stdin
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"strings"
 )
@@ -40,15 +41,24 @@ type Cost struct {
 	Estimated   bool    `json:"estimated"`
 }
 
+// CurrentUsage holds token counts for the latest model request from agy's stdin JSON.
+type CurrentUsage struct {
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+}
+
 // Data is the JSON structure received from Antigravity CLI via stdin.
 // See payload in stdin_test.go for the full schema.
 type Data struct {
 	Cwd           string `json:"cwd"`
 	Model         *Model `json:"model"`
 	ContextWindow struct {
-		ContextWindowSize int      `json:"context_window_size"`
-		TotalInputTokens  *int     `json:"total_input_tokens"`
-		UsedPercentage    *float64 `json:"used_percentage"`
+		ContextWindowSize int           `json:"context_window_size"`
+		TotalInputTokens  *int          `json:"total_input_tokens"`
+		UsedPercentage    *float64      `json:"used_percentage"`
+		CurrentUsage      *CurrentUsage `json:"current_usage"`
 	} `json:"context_window"`
 	Exceeds200kTokens *bool                  `json:"exceeds_200k_tokens"`
 	ConversationTitle string                 `json:"conversation_title"`
@@ -154,4 +164,24 @@ func (d Data) CostUSD() float64 {
 		return 0
 	}
 	return d.Cost.TotalUSD
+}
+
+// CacheMiss reports whether the latest request missed the prompt cache,
+// and logs the token counts when debug logging is enabled.
+func (d Data) CacheMiss() bool {
+	cu := d.ContextWindow.CurrentUsage
+	if cu == nil {
+		return false
+	}
+	total := cu.InputTokens + cu.CacheCreationInputTokens + cu.CacheReadInputTokens
+	if total <= 0 || cu.CacheReadInputTokens > 0 {
+		return false
+	}
+	log.Printf(
+		"prompt_cache: cold (input=%d, cache_creation=%d, total=%d)",
+		cu.InputTokens,
+		cu.CacheCreationInputTokens,
+		total,
+	)
+	return true
 }
