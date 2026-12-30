@@ -8,8 +8,8 @@ A minimalistic and opinionated
 
 It displays the plan tier, active model, context window usage, and active model
 group's 5-hour/weekly quota usage as ANSI-colored progress bars on line 1, and
-the execution mode (plus optional conversation title) on line 2. Written in Go
-with no external dependencies (stdlib only).
+the execution mode (plus optional conversation title and pull request) on line
+2. Written in Go with no external dependencies (stdlib only).
 
 ## Indicator legend
 
@@ -21,6 +21,7 @@ with no external dependencies (stdlib only).
 | `🔥▂` `🔥▄▂` `🔥▆▄▂`                                 | Google Service Health disruption (minor / major / critical, Enterprise & Workspace) |
 | `↑`                                                  | New `agyline` update available                                                      |
 | `⏸ manual` `▸▸ auto` `▸▸ accept-edits` `⏸ plan`      | Active execution mode (`Shift+Tab` to cycle)                                        |
+| `PR #41`                                             | GitHub PR for current branch (green ready, yellow pending, red failing, magenta merged, dim draft/closed) |
 
 ## Installation
 
@@ -57,6 +58,7 @@ with no external dependencies (stdlib only).
 | `-effort`             | `false` | Show model effort level, e.g. `Gemini Neon (high)`                            |
 | `-title`              | `false` | Show conversation title on the second line                                    |
 | `-title-max-len`      | `40`    | Max display length for conversation title                                     |
+| `-pr`                 | `false` | Show GitHub pull request on the second line                                   |
 | `-status-file`        |         | Read status data from file instead of API                                     |
 | `-update-file`        |         | Read update data from file instead of API                                     |
 | `-version`            | `false` | Print version and exit                                                        |
@@ -116,13 +118,20 @@ Key components:
   otherwise) for the active model's group only (`gemini-*` → `gemini-5h` /
   `gemini-weekly`; third-party models → `3p-5h` / `3p-weekly`). Disabled or
   credit-only buckets are omitted.
-- **Execution mode & conversation title (line 2):** Always renders the active
-  `cycle_mode` on a dedicated second line so status height stays steady when
-  cycling with `Shift+Tab` and line 1 stays uncluttered: `⏸ manual` (dim,
-  default), `▸▸ auto` (yellow), `▸▸ accept-edits` (bright magenta), and
+- **Execution mode, conversation title & pull request (line 2):** Always renders
+  the active `cycle_mode` on a dedicated second line so status height stays
+  steady when cycling with `Shift+Tab` and line 1 stays uncluttered: `⏸ manual`
+  (dim, default), `▸▸ auto` (yellow), `▸▸ accept-edits` (bright magenta), and
   `⏸ plan` (green). Opt-in `-title` appends the dimmed `conversation_title`
   after `│`, normalized to a single line and truncated to `-title-max-len`
-  (default 40).
+  (default 40). Opt-in `-pr` queries the current git branch's GitHub pull
+  request via `gh pr view` (cached per directory + branch in `/tmp/agyline/`
+  with 1min OK, 30s not-found/fail, and 15min unavailable TTLs, plus an
+  in-flight lock to avoid duplicate fetches) and appends `│ PR #N` to the right
+  of the title with a dim `PR` label and a status-colored, underlined, OSC 8
+  hyperlinked `#N` (green ready/approved, yellow pending checks or
+  review/changes requested, red failing checks, magenta merged, dim draft or
+  closed); skipped silently when `gh` is not installed or not authenticated.
 - **Service status (plan-aware):** Skipped on consumer plans (`Free`,
   `Google AI Plus`/`Pro`/`Ultra`) because Google exposes no public consumer
   Antigravity/Gemini JSON status feed. Enterprise/Cloud/Vertex plans fetch

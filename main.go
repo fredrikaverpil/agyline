@@ -13,6 +13,7 @@ import (
 
 	"github.com/fredrikaverpil/agyline/internal/git"
 	"github.com/fredrikaverpil/agyline/internal/paths"
+	"github.com/fredrikaverpil/agyline/internal/pr"
 	"github.com/fredrikaverpil/agyline/internal/render"
 	"github.com/fredrikaverpil/agyline/internal/status"
 	"github.com/fredrikaverpil/agyline/internal/stdin"
@@ -65,6 +66,7 @@ type config struct {
 	showEffort      bool
 	showTitle       bool
 	titleMaxLen     int
+	showPR          bool
 
 	debug      bool
 	statusFile string
@@ -83,6 +85,7 @@ func runMain() int {
 	showEffort := flag.Bool("effort", false, "show model effort level next to the model name")
 	showTitle := flag.Bool("title", false, "show conversation title on the second line")
 	titleMaxLen := flag.Int("title-max-len", 40, "max display length for conversation title")
+	showPR := flag.Bool("pr", false, "show GitHub pull request on the second line")
 	statusFile := flag.String("status-file", "", "read status data from file instead of API")
 	updateFile := flag.String("update-file", "", "read update data from file instead of API")
 	flag.Parse()
@@ -121,6 +124,7 @@ func runMain() int {
 		showEffort:      *showEffort,
 		showTitle:       *showTitle,
 		titleMaxLen:     *titleMaxLen,
+		showPR:          *showPR,
 		statusFile:      *statusFile,
 		updateFile:      *updateFile,
 	}
@@ -139,13 +143,13 @@ func run(cfg config) error {
 		return err
 	}
 
-	remote := fetchRemoteData(ctx, cfg, data.PlanTier)
-	quota5h, quotaWeekly := data.ActiveQuota()
-
 	var branch string
-	if cfg.showGitBranch {
+	if cfg.showGitBranch || (cfg.showPR && data.Cwd != "") {
 		branch = git.Branch(ctx, data.Cwd)
 	}
+
+	remote := fetchRemoteData(ctx, cfg, data.PlanTier, data.Cwd, branch)
+	quota5h, quotaWeekly := data.ActiveQuota()
 
 	output := render.Build(render.Params{
 		PlanLabel:         data.PlanLabel(),
@@ -160,6 +164,7 @@ func run(cfg config) error {
 		QuotaWeekly:       quotaWeekly,
 		Status:            remote.status,
 		Update:            remote.update,
+		PR:                remote.pr,
 		ShowCwd:           cfg.showCwd,
 		Cwd:               data.Cwd,
 		CwdMaxLen:         cfg.cwdMaxLen,
@@ -197,10 +202,11 @@ func readStdin(cfg config) (stdin.Data, error) {
 type remoteData struct {
 	status *status.Response
 	update *update.Response
+	pr     *pr.Response
 }
 
-// fetchRemoteData fetches service status and update metadata concurrently.
-func fetchRemoteData(ctx context.Context, cfg config, planTier string) remoteData {
+// fetchRemoteData fetches service status, update metadata, and PR info concurrently.
+func fetchRemoteData(ctx context.Context, cfg config, planTier, cwd, branch string) remoteData {
 	var rd remoteData
 	var wg sync.WaitGroup
 
@@ -222,6 +228,10 @@ func fetchRemoteData(ctx context.Context, cfg config, planTier string) remoteDat
 		rd.update = resp
 	} else {
 		update.FetchAsync(ctx, currentVersion(), paths.CacheFile("update.json"), &wg, &rd.update)
+	}
+
+	if cfg.showPR {
+		pr.FetchAsync(ctx, cwd, branch, paths.CacheFile(pr.CacheKey(cwd, branch)), &wg, &rd.pr)
 	}
 
 	wg.Wait()
