@@ -602,6 +602,18 @@ func TestBuild(t *testing.T) {
 			wantSubstr: []string{"\n▸▸ auto"},
 			omitSubstr: []string{"auto │"},
 		},
+		{
+			// BUG: at 39% of a 1M window (80% of agy's 512k compact ceiling), should show ⚠️ and color Red.
+			name: "near 512k compaction on 1M window",
+			params: Params{
+				PlanLabel:         "Pro",
+				Model:             "Gemini Neon",
+				ContextUsedPct:    f(39.0),
+				Exceeds200kTokens: true,
+			},
+			wantSubstr: []string{Green + "█", "39% 🥵"},
+			omitSubstr: []string{"⚠️"},
+		},
 	}
 
 	ansiRe := regexp.MustCompile(`\x1b\[[0-9;]*m|\x1b\]8;;[^\a]*\a`)

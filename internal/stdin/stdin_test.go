@@ -534,3 +534,69 @@ func assertUsedPct(t *testing.T, label string, bucket *QuotaBucket, want *float6
 		t.Errorf("%s: UsedPercentage() = %v, want %v", label, *got, *want)
 	}
 }
+
+func TestContextUsedPct(t *testing.T) {
+	t.Parallel()
+
+	pct := func(v float64) *float64 { return &v }
+	readTestdata := func(t *testing.T, name string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	tests := []struct {
+		name  string
+		input string
+		want  *float64
+	}{
+		{
+			name:  "no usage yet",
+			input: `{"context_window":{"context_window_size":1048576}}`,
+			want:  nil,
+		},
+		{
+			// BUG: should return nil when context_window_size is missing.
+			name:  "no context window size",
+			input: `{"context_window":{"total_input_tokens":56000,"used_percentage":14}}`,
+			want:  pct(14),
+		},
+		{
+			// BUG: should return 20% of the full 1M context_window_size (209715 / 1048576 * 100), not used_percentage.
+			name: "1M window with 512k compact ceiling at 200k tokens",
+			input: `{"context_window":{"context_window_size":1048576,` +
+				`"total_input_tokens":209715,"used_percentage":40.96}}`,
+			want: pct(40.96),
+		},
+		{
+			// BUG: should return 22136 / 1048576 * 100 (~2.111%), not 4.3234375% of the 512k compact ceiling.
+			name:  "stdin_pro_helium fixture",
+			input: readTestdata(t, "stdin_pro_helium.json"),
+			want:  pct(4.3234375),
+		},
+		{
+			name:  "stdin_pro_neon_fresh fixture",
+			input: readTestdata(t, "stdin_pro_neon_fresh.json"),
+			want:  pct(0),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			data, err := Parse([]byte(tt.input))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := data.ContextUsedPct()
+			if (got == nil) != (tt.want == nil) || (got != nil && math.Abs(*got-*tt.want) > 1e-9) {
+				t.Errorf("ContextUsedPct() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
