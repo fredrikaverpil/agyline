@@ -27,10 +27,7 @@ const (
 	Reset         = "\033[0m"
 )
 
-const (
-	barWidth       = 5
-	contextWarnPct = 80
-)
+const barWidth = 5
 
 // Params holds all data needed to build the status line.
 type Params struct {
@@ -38,6 +35,8 @@ type Params struct {
 	Model             string
 	Mode              string
 	ContextUsedPct    *float64
+	ContextWindowSize int
+	CompactWindow     int
 	Exceeds200kTokens bool
 	Quota5h           *stdin.QuotaBucket
 	QuotaWeekly       *stdin.QuotaBucket
@@ -69,8 +68,9 @@ func buildAt(p Params, now time.Time) string {
 	if p.ContextUsedPct != nil {
 		contextPct = int(math.Round(*p.ContextUsedPct))
 	}
-	contextBar := Bar(contextPct, ContextColor)
-	if contextPct >= contextWarnPct {
+	warnPct := contextWarnPct(p.CompactWindow, p.ContextWindowSize)
+	contextBar := Bar(contextPct, ContextColorFunc(warnPct))
+	if contextPct >= warnPct {
 		contextBar += " ⚠️"
 	}
 	if p.Exceeds200kTokens {
@@ -163,21 +163,36 @@ func Bar(pct int, colorFn func(int) string) string {
 	)
 }
 
-// ContextColor returns the ANSI color for context window usage zones:
+// contextWarnPct returns the share of the context window at which to warn of auto-compaction:
+// 80% of the auto-compact window, falling back to 80% when window sizes are unknown.
+func contextWarnPct(compactWindow, contextWindowSize int) int {
+	if contextWindowSize <= 0 {
+		return 80
+	}
+	window := contextWindowSize
+	if compactWindow > 0 {
+		window = compactWindow
+	}
+	return max(1, window*80/contextWindowSize)
+}
+
+// ContextColorFunc returns a color function for context window usage zones:
 //   - Smart (green): 0–40%
 //   - Dumb (yellow): 41–60%
-//   - Danger (orange): 61–79%
-//   - Near compaction (red): ≥80%
-func ContextColor(pct int) string {
-	switch {
-	case pct >= contextWarnPct:
-		return Red
-	case pct > 60:
-		return Orange
-	case pct > 40:
-		return Yellow
-	default:
-		return Green
+//   - Danger (orange): 61%–warnPct
+//   - Near compaction (red): ≥warnPct (takes precedence over other zones)
+func ContextColorFunc(warnPct int) func(int) string {
+	return func(pct int) string {
+		switch {
+		case pct >= warnPct:
+			return Red
+		case pct > 60:
+			return Orange
+		case pct > 40:
+			return Yellow
+		default:
+			return Green
+		}
 	}
 }
 

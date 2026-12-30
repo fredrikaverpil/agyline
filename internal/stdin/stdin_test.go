@@ -228,7 +228,7 @@ func TestParse(t *testing.T) {
 			input: `{"cwd":"/home/user/project","plan_tier":"Google AI Pro","cycle_mode":"auto",` +
 				`"conversation_title":"Refactor status line",` +
 				`"model":{"id":"gemini-4-neon-high","display_name":"Gemini Neon (High)","effort":"high"},` +
-				`"context_window":{"context_window_size":1048576,"used_percentage":42.5},` +
+				`"context_window":{"context_window_size":1048576,"total_input_tokens":262144,"used_percentage":51.2},` +
 				`"exceeds_200k_tokens":true,` +
 				`"cost":{"total_usd":1.25,"subagent_usd":0.25,"estimated":true}}`,
 			check: func(t *testing.T, got Data) {
@@ -251,8 +251,11 @@ func TestParse(t *testing.T) {
 				if got.ModelName(true) != "Gemini Neon (high)" {
 					t.Errorf("ModelName(true) = %q, want %q", got.ModelName(true), "Gemini Neon (high)")
 				}
-				if got.ContextUsedPct() == nil || *got.ContextUsedPct() != 42.5 {
-					t.Errorf("ContextUsedPct() = %v, want 42.5", got.ContextUsedPct())
+				if got.ContextPct() == nil || *got.ContextPct() != 25.0 {
+					t.Errorf("ContextPct() = %v, want 25.0", got.ContextPct())
+				}
+				if got.CompactWindow() != 512000 {
+					t.Errorf("CompactWindow() = %d, want 512000", got.CompactWindow())
 				}
 				if !got.Exceeds200k() {
 					t.Error("Exceeds200k() = false, want true")
@@ -270,8 +273,8 @@ func TestParse(t *testing.T) {
 				if got.ModelName(false) != "" {
 					t.Errorf("ModelName(false) = %q, want empty", got.ModelName(false))
 				}
-				if got.ContextUsedPct() != nil {
-					t.Errorf("ContextUsedPct() = %v, want nil", *got.ContextUsedPct())
+				if got.ContextPct() != nil {
+					t.Errorf("ContextPct() = %v, want nil", *got.ContextPct())
 				}
 				if got.Exceeds200k() {
 					t.Error("Exceeds200k() = true, want false")
@@ -532,5 +535,148 @@ func assertUsedPct(t *testing.T, label string, bucket *QuotaBucket, want *float6
 	}
 	if math.Abs(*got-*want) > 1e-9 {
 		t.Errorf("%s: UsedPercentage() = %v, want %v", label, *got, *want)
+	}
+}
+
+func TestContextPct(t *testing.T) {
+	t.Parallel()
+
+	pct := func(v float64) *float64 { return &v }
+	readTestdata := func(t *testing.T, name string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	tests := []struct {
+		name  string
+		input string
+		want  *float64
+	}{
+		{
+			name:  "no usage yet",
+			input: `{"context_window":{"context_window_size":1048576}}`,
+			want:  nil,
+		},
+		{
+			name:  "no context window size",
+			input: `{"context_window":{"total_input_tokens":56000,"used_percentage":14}}`,
+			want:  nil,
+		},
+		{
+			name: "1M window with 512k compact ceiling at 200k tokens",
+			input: `{"context_window":{"context_window_size":1048576,` +
+				`"total_input_tokens":209715,"used_percentage":40.96}}`,
+			want: pct(209715.0 / 1048576.0 * 100),
+		},
+		{
+			name:  "stdin_pro_helium fixture",
+			input: readTestdata(t, "stdin_pro_helium.json"),
+			want:  pct(22136.0 / 1048576.0 * 100),
+		},
+		{
+			name:  "stdin_pro_neon_fresh fixture",
+			input: readTestdata(t, "stdin_pro_neon_fresh.json"),
+			want:  pct(0),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			data, err := Parse([]byte(tt.input))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := data.ContextPct()
+			if (got == nil) != (tt.want == nil) || (got != nil && math.Abs(*got-*tt.want) > 1e-9) {
+				t.Errorf("ContextPct() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCompactWindow(t *testing.T) {
+	t.Parallel()
+
+	readTestdata := func(t *testing.T, name string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	tests := []struct {
+		name  string
+		input string
+		want  int
+	}{
+		{
+			name:  "no usage yet",
+			input: `{"context_window":{"context_window_size":1048576}}`,
+			want:  0,
+		},
+		{
+			name: "used_percentage of the full window",
+			input: `{"context_window":{"context_window_size":1048576,` +
+				`"total_input_tokens":262144,"used_percentage":25}}`,
+			want: 1048576,
+		},
+		{
+			name: "used_percentage of the 512k auto-compact window",
+			input: `{"context_window":{"context_window_size":1048576,` +
+				`"total_input_tokens":124246,"used_percentage":24.266796875}}`,
+			want: 512000,
+		},
+		{
+			name: "rounded used_percentage caps at the full window",
+			input: `{"context_window":{"context_window_size":1048576,` +
+				`"total_input_tokens":270000,"used_percentage":25}}`,
+			want: 1048576,
+		},
+		{
+			name:  "no context window size",
+			input: `{"context_window":{"total_input_tokens":124246,"used_percentage":24.266796875}}`,
+			want:  0,
+		},
+		{
+			name: "zero used_percentage",
+			input: `{"context_window":{"context_window_size":1048576,` +
+				`"total_input_tokens":4000,"used_percentage":0}}`,
+			want: 0,
+		},
+		{
+			name:  "stdin_pro_helium fixture",
+			input: readTestdata(t, "stdin_pro_helium.json"),
+			want:  512000,
+		},
+		{
+			name:  "stdin_pro_neon_fresh fixture",
+			input: readTestdata(t, "stdin_pro_neon_fresh.json"),
+			want:  0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			data, err := Parse([]byte(tt.input))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := data.CompactWindow()
+			if got != tt.want {
+				t.Errorf("CompactWindow() = %d, want %d", got, tt.want)
+			}
+		})
 	}
 }
