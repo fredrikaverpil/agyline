@@ -174,11 +174,6 @@ func sanitizePayload(m map[string]any) {
 		setIfNonEmpty(ws, "project_dir", "/sanitized/project")
 	}
 
-	// VCS.
-	if vcs, ok := m["vcs"].(map[string]any); ok {
-		setIfNonEmpty(vcs, "branch", "main")
-	}
-
 	// Agent and subagents.
 	if agent, ok := m["agent"].(map[string]any); ok {
 		setIfNonEmpty(agent, "name", "sanitized-agent")

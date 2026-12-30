@@ -42,9 +42,7 @@ type payload struct {
 	Quota      map[string]QuotaBucket `json:"quota"`
 	AgentState string                 `json:"agent_state"`
 	VCS        *struct {
-		Type   string `json:"type"`
-		Branch string `json:"branch"`
-		Dirty  bool   `json:"dirty"`
+		Type string `json:"type"`
 	} `json:"vcs"`
 	CycleMode string `json:"cycle_mode"`
 	Sandbox   *struct {

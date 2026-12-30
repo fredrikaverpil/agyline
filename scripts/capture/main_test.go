@@ -76,8 +76,7 @@ func TestSanitizePayload(t *testing.T) {
 				"project_dir": "/home/fredrik/code/secret",
 			},
 			"vcs": map[string]any{
-				"type":   "git",
-				"branch": "feat/secret-feature",
+				"type": "git",
 			},
 			"agent": map[string]any{
 				"name": "Internal Reviewer",
@@ -120,10 +119,6 @@ func TestSanitizePayload(t *testing.T) {
 		ws := m["workspace"].(map[string]any)
 		if ws["current_dir"] != "/sanitized/project" || ws["project_dir"] != "/sanitized/project" {
 			t.Errorf("workspace = %+v", ws)
-		}
-		vcs := m["vcs"].(map[string]any)
-		if vcs["branch"] != "main" {
-			t.Errorf("vcs.branch = %v, want main", vcs["branch"])
 		}
 		agent := m["agent"].(map[string]any)
 		if agent["name"] != "sanitized-agent" {
