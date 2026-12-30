@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/fredrikaverpil/agyline/compare/v0.1.0...v0.2.0) (2026-12-30)
+
+
+### Features
+
+* add cold prompt cache indicator ([#6](https://github.com/fredrikaverpil/agyline/issues/6)) ([596fd2e](https://github.com/fredrikaverpil/agyline/commit/596fd2eaf47df9239051a1720c07a6695f0d3a27))
+
+
+### Bug Fixes
+
+* show full-window context percentage and derive compact warning ([#4](https://github.com/fredrikaverpil/agyline/issues/4)) ([7a1553b](https://github.com/fredrikaverpil/agyline/commit/7a1553bde1d145771a5be954d0189dc833d36371))
+
 ## 0.1.0 (2026-12-29)
 
 
