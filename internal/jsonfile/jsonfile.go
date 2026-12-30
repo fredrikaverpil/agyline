@@ -26,6 +26,11 @@ func Write[T any](path string, v T) {
 	if err != nil {
 		return
 	}
+	WriteBytes(path, data)
+}
+
+// WriteBytes atomically writes data to path via a temp file and rename.
+func WriteBytes(path string, data []byte) {
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".agyline-*.tmp")
 	if err != nil {
