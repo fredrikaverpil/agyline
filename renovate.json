@@ -34,6 +34,12 @@
       "matchManagers": ["mise"],
       "matchDepNames": ["go:golang.org/x/vuln/cmd/govulncheck"],
       "overridePackageName": "golang.org/x/vuln"
+    },
+    {
+      "description": "Test fixtures are not shipped; don't trigger a release",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["**/tests/**"],
+      "semanticCommitType": "chore"
     }
   ],
   "customManagers": [
