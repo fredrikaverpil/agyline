@@ -3,7 +3,8 @@
 A minimalistic and opinionated
 [Antigravity CLI status line](https://antigravity.google/docs/cli/statusline).
 
-<img width="1323" height="111" alt="Screenshot of agyline" src="https://github.com/user-attachments/assets/5ed7a8dd-2299-4d60-b60a-0d0fa5da58bd" />
+<img width="1117" height="115" alt="agyline dark theme" src="https://github.com/user-attachments/assets/a3dd9130-abd4-4e0d-a5af-746b7162c93d" />
+<img width="1117" height="115" alt="agyline light theme" src="https://github.com/user-attachments/assets/15069ae7-1235-4d5c-86b8-43f088244713" />
 
 It displays the plan tier, active model, context window usage, and active model
 group's 5-hour/weekly quota usage as ANSI-colored progress bars on line 1, and
