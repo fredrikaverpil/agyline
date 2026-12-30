@@ -8,7 +8,10 @@ import (
 	"time"
 )
 
-const ioTimeout = 5 * time.Second
+const (
+	ioTimeout = 5 * time.Second
+	waitDelay = 500 * time.Millisecond
+)
 
 // Branch returns the current git branch name for the given directory,
 // or "" if not in a git repo or HEAD is detached.
@@ -17,7 +20,9 @@ const ioTimeout = 5 * time.Second
 func Branch(ctx context.Context, dir string) string {
 	ctx, cancel := context.WithTimeout(ctx, ioTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "symbolic-ref", "--short", "HEAD").Output()
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "symbolic-ref", "--short", "HEAD")
+	cmd.WaitDelay = waitDelay
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

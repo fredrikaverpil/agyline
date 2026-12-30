@@ -143,10 +143,7 @@ func run(cfg config) error {
 		return err
 	}
 
-	var branch string
-	if cfg.showGitBranch || (cfg.showPR && data.Cwd != "") {
-		branch = git.Branch(ctx, data.Cwd)
-	}
+	branch := resolveBranch(ctx, cfg, data, git.Branch)
 
 	remote := fetchRemoteData(ctx, cfg, data.PlanTier, data.Cwd, branch)
 	quota5h, quotaWeekly := data.ActiveQuota()
@@ -180,6 +177,26 @@ func run(cfg config) error {
 
 	_, err = fmt.Fprintln(os.Stdout, output)
 	return err
+}
+
+// resolveBranch returns the git branch for rendering or PR lookup.
+// Prefers stdin VCS metadata when present, falling back to lookup(ctx, data.Cwd).
+func resolveBranch(
+	ctx context.Context,
+	cfg config,
+	data stdin.Data,
+	lookup func(context.Context, string) string,
+) string {
+	if !cfg.showGitBranch && (!cfg.showPR || data.Cwd == "") {
+		return ""
+	}
+	if branch := data.GitBranch(); branch != "" {
+		return branch
+	}
+	if data.Cwd == "" {
+		return ""
+	}
+	return lookup(ctx, data.Cwd)
 }
 
 // readStdin reads and parses the stdin JSON payload.

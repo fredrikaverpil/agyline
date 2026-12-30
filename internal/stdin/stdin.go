@@ -49,6 +49,13 @@ type CurrentUsage struct {
 	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 }
 
+// VCS holds version-control metadata from agy's stdin JSON.
+type VCS struct {
+	Type   string `json:"type"`
+	Branch string `json:"branch"`
+	Dirty  bool   `json:"dirty"`
+}
+
 // Data is the JSON structure received from Antigravity CLI via stdin.
 // See payload in stdin_test.go for the full schema.
 type Data struct {
@@ -62,6 +69,7 @@ type Data struct {
 	} `json:"context_window"`
 	Exceeds200kTokens *bool                  `json:"exceeds_200k_tokens"`
 	ConversationTitle string                 `json:"conversation_title"`
+	VCS               *VCS                   `json:"vcs"`
 	CycleMode         string                 `json:"cycle_mode"`
 	PlanTier          string                 `json:"plan_tier"`
 	Quota             map[string]QuotaBucket `json:"quota"`
@@ -164,6 +172,19 @@ func (d Data) CostUSD() float64 {
 		return 0
 	}
 	return d.Cost.TotalUSD
+}
+
+// GitBranch returns the git branch from stdin VCS metadata, or "" when absent
+// or when VCS.Type indicates a non-git system.
+func (d Data) GitBranch() string {
+	if d.VCS == nil {
+		return ""
+	}
+	vcsType := strings.TrimSpace(d.VCS.Type)
+	if vcsType != "" && !strings.EqualFold(vcsType, "git") {
+		return ""
+	}
+	return strings.TrimSpace(d.VCS.Branch)
 }
 
 // CacheMiss reports whether the latest request missed the prompt cache,

@@ -41,13 +41,9 @@ type payload struct {
 	Product    string                 `json:"product"`
 	Quota      map[string]QuotaBucket `json:"quota"`
 	AgentState string                 `json:"agent_state"`
-	VCS        *struct {
-		Type   string `json:"type"`
-		Branch string `json:"branch"`
-		Dirty  bool   `json:"dirty"`
-	} `json:"vcs"`
-	CycleMode string `json:"cycle_mode"`
-	Sandbox   *struct {
+	VCS        *VCS                   `json:"vcs"`
+	CycleMode  string                 `json:"cycle_mode"`
+	Sandbox    *struct {
 		Enabled bool `json:"enabled"`
 	} `json:"sandbox"`
 	Subagents []struct {
@@ -66,6 +62,34 @@ type payload struct {
 		Mode string `json:"mode"`
 	} `json:"vim"`
 	Cost *Cost `json:"cost"`
+}
+
+// TestGitBranch verifies GitBranch extraction from stdin VCS metadata.
+func TestGitBranch(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		data Data
+		want string
+	}{
+		{name: "nil VCS", data: Data{}, want: ""},
+		{name: "empty branch", data: Data{VCS: &VCS{Type: "git"}}, want: ""},
+		{name: "populated branch", data: Data{VCS: &VCS{Type: "git", Branch: "feat/foo"}}, want: "feat/foo"},
+		{name: "empty type with branch", data: Data{VCS: &VCS{Branch: "main"}}, want: "main"},
+		{name: "non-git VCS ignored", data: Data{VCS: &VCS{Type: "jj", Branch: "feat/foo"}}, want: ""},
+		{name: "trimmed branch", data: Data{VCS: &VCS{Type: "git", Branch: "  main \n"}}, want: "main"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := tt.data.GitBranch(); got != tt.want {
+				t.Errorf("GitBranch() = %q, want %q", got, tt.want)
+			}
+		})
+	}
 }
 
 // TestPayloadDiff compares all testdata files and reports which fields
