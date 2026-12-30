@@ -552,7 +552,7 @@ func TestBuild(t *testing.T) {
 				"░░░░░ 14% (" + weeklyReset.Format("Mon 15:04") + ")",
 				"\n▸▸ auto",
 			},
-			omitSubstr: []string{"⚠️", "🥵", "🔥", "↑", "$"},
+			omitSubstr: []string{"⚠️", "🥵", "🥊", "🔥", "↑", "$"},
 		},
 		{
 			name: "context warnings and indicators",
@@ -561,6 +561,7 @@ func TestBuild(t *testing.T) {
 				Model:             "Gemini Neon (high)",
 				ContextUsedPct:    f(82.0),
 				Exceeds200kTokens: true,
+				CacheMiss:         true,
 				ShowCost:          true,
 				CostUSD:           1.45,
 				ShowCwd:           true,
@@ -577,7 +578,7 @@ func TestBuild(t *testing.T) {
 				"Gemini Neon (high)",
 				"agyline",
 				"main",
-				"82% ⚠️ 🥵",
+				"82% ⚠️ 🥵 🥊",
 				"$1.45",
 				"🔥▄▂",
 				"https://status.cloud.google.com",
@@ -662,6 +663,17 @@ func TestBuild(t *testing.T) {
 				Exceeds200kTokens: true,
 			},
 			wantSubstr: []string{Red + "█", "39% ⚠️ 🥵"},
+		},
+		{
+			name: "cold prompt cache shows boxing glove",
+			params: Params{
+				PlanLabel:      "Pro",
+				Model:          "Gemini Helium",
+				ContextUsedPct: f(2.1),
+				CacheMiss:      true,
+			},
+			wantSubstr: []string{"░░░░░ 2% 🥊"},
+			omitSubstr: []string{"⚠️", "🥵"},
 		},
 	}
 

@@ -16,6 +16,7 @@ with no external dependencies (stdlib only).
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `⚠️`                                                 | Approaching auto-compaction threshold (≥80% of auto-compaction ceiling)             |
 | `🥵`                                                 | Extended context (>200k tokens) — model quality may degrade                         |
+| `🥊`                                                 | Prompt cache miss / cold (latest request had no cached input tokens)                |
 | `🔥▂` `🔥▄▂` `🔥▆▄▂`                                 | Google Service Health disruption (minor / major / critical, Enterprise & Workspace) |
 | `↑`                                                  | New `agyline` update available                                                      |
 | `⏸ manual` `▸▸ auto` `▸▸ accept-edits` `⏸ plan`      | Active execution mode (`Shift+Tab` to cycle)                                        |
@@ -101,6 +102,12 @@ Key components:
 - **Extended context indicator:** A `🥵` appears on the context bar when
   `exceeds_200k_tokens` is `true`, signaling the session has entered extended
   context territory where model quality may degrade.
+- **Prompt cache miss:** A `🥊` appears on the context bar when the latest
+  request in `context_window.current_usage` has input tokens and
+  `cache_read_input_tokens == 0`. With `-debug`, each cold request logs its
+  token counts. Unlike `claudeline`, there is no TTL countdown because Gemini
+  implicit caching uses a best-effort server-managed TTL and `agy` does not
+  expose cache expiry or idle refresh intervals.
 - **Quota bars:** Read directly from `stdin.quota` (no extra subprocess or auth
   needed). Converts `remaining_fraction` to used percentage
   (`(1 - remaining_fraction) * 100`) and renders 5-char `█`/`░` bars (blue <75%,

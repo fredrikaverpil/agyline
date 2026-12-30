@@ -155,6 +155,7 @@ func run(cfg config) error {
 		ContextWindowSize: data.ContextWindow.ContextWindowSize,
 		CompactWindow:     data.CompactWindow(),
 		Exceeds200kTokens: data.Exceeds200k(),
+		CacheMiss:         data.CacheMiss(),
 		Quota5h:           quota5h,
 		QuotaWeekly:       quotaWeekly,
 		Status:            remote.status,
