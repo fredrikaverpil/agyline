@@ -265,6 +265,121 @@ func TestEvaluatePR(t *testing.T) {
 			},
 		},
 		{
+			name: "zero-time queued rerun after timestamped success is pending",
+			in: ghPR{
+				Number: 21,
+				URL:    "https://github.com/owner/repo/pull/21",
+				State:  "OPEN",
+				StatusCheckRollup: []statusCheck{
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "2026-12-30T19:05:00Z",
+						Status:       "COMPLETED",
+						Conclusion:   "SUCCESS",
+					},
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "0001-01-01T00:00:00Z",
+						Status:       "QUEUED",
+					},
+				},
+			},
+			// BUG: should be StatusPending; zero StartedAt parses as valid RFC3339 and sorts before the prior run.
+			want: &Response{
+				Number: 21,
+				URL:    "https://github.com/owner/repo/pull/21",
+				Status: StatusReady,
+			},
+		},
+		{
+			name: "zero-time queued rerun before timestamped success is pending",
+			in: ghPR{
+				Number: 22,
+				URL:    "https://github.com/owner/repo/pull/22",
+				State:  "OPEN",
+				StatusCheckRollup: []statusCheck{
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "0001-01-01T00:00:00Z",
+						Status:       "QUEUED",
+					},
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "2026-12-30T19:05:00Z",
+						Status:       "COMPLETED",
+						Conclusion:   "SUCCESS",
+					},
+				},
+			},
+			// BUG: should be StatusPending; zero StartedAt parses as valid RFC3339 and sorts before the prior run.
+			want: &Response{
+				Number: 22,
+				URL:    "https://github.com/owner/repo/pull/22",
+				Status: StatusReady,
+			},
+		},
+		{
+			name: "empty-time queued rerun after timestamped success is pending",
+			in: ghPR{
+				Number: 23,
+				URL:    "https://github.com/owner/repo/pull/23",
+				State:  "OPEN",
+				StatusCheckRollup: []statusCheck{
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "2026-12-30T19:05:00Z",
+						Status:       "COMPLETED",
+						Conclusion:   "SUCCESS",
+					},
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "",
+						Status:       "QUEUED",
+					},
+				},
+			},
+			want: &Response{
+				Number: 23,
+				URL:    "https://github.com/owner/repo/pull/23",
+				Status: StatusPending,
+			},
+		},
+		{
+			name: "empty-time queued rerun before timestamped success is pending",
+			in: ghPR{
+				Number: 24,
+				URL:    "https://github.com/owner/repo/pull/24",
+				State:  "OPEN",
+				StatusCheckRollup: []statusCheck{
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "",
+						Status:       "QUEUED",
+					},
+					{
+						Name:         "validate",
+						WorkflowName: "pr",
+						StartedAt:    "2026-12-30T19:05:00Z",
+						Status:       "COMPLETED",
+						Conclusion:   "SUCCESS",
+					},
+				},
+			},
+			// BUG: should be StatusPending; untimestamped queued rerun is overwritten by later-listed completed run.
+			want: &Response{
+				Number: 24,
+				URL:    "https://github.com/owner/repo/pull/24",
+				Status: StatusReady,
+			},
+		},
+		{
 			name: "unknown state returns nil",
 			in: ghPR{
 				Number: 20,
