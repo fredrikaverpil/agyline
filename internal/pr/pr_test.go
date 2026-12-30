@@ -286,11 +286,10 @@ func TestEvaluatePR(t *testing.T) {
 					},
 				},
 			},
-			// BUG: should be StatusPending; zero StartedAt parses as valid RFC3339 and sorts before the prior run.
 			want: &Response{
 				Number: 21,
 				URL:    "https://github.com/owner/repo/pull/21",
-				Status: StatusReady,
+				Status: StatusPending,
 			},
 		},
 		{
@@ -315,11 +314,10 @@ func TestEvaluatePR(t *testing.T) {
 					},
 				},
 			},
-			// BUG: should be StatusPending; zero StartedAt parses as valid RFC3339 and sorts before the prior run.
 			want: &Response{
 				Number: 22,
 				URL:    "https://github.com/owner/repo/pull/22",
-				Status: StatusReady,
+				Status: StatusPending,
 			},
 		},
 		{
@@ -372,11 +370,10 @@ func TestEvaluatePR(t *testing.T) {
 					},
 				},
 			},
-			// BUG: should be StatusPending; untimestamped queued rerun is overwritten by later-listed completed run.
 			want: &Response{
 				Number: 24,
 				URL:    "https://github.com/owner/repo/pull/24",
-				Status: StatusReady,
+				Status: StatusPending,
 			},
 		},
 		{
