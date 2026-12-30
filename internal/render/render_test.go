@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fredrikaverpil/agyline/internal/pr"
 	"github.com/fredrikaverpil/agyline/internal/status"
 	"github.com/fredrikaverpil/agyline/internal/stdin"
 	"github.com/fredrikaverpil/agyline/internal/update"
@@ -390,6 +391,62 @@ func TestUpdateIndicator(t *testing.T) {
 	}
 }
 
+func TestPRIndicator(t *testing.T) {
+	t.Parallel()
+
+	const prURL = "https://github.com/fredrikaverpil/agyline/pull/41"
+
+	tests := []struct {
+		name string
+		in   *pr.Response
+		want string
+	}{
+		{name: "nil", in: nil, want: ""},
+		{name: "zero number", in: &pr.Response{Number: 0}, want: ""},
+		{
+			name: "pending with URL",
+			in:   &pr.Response{Number: 41, URL: prURL, Status: pr.StatusPending},
+			want: Dim + "PR" + Reset + " \033]8;;" + prURL + "\a" + Yellow + Underline + "#41" + Reset + "\033]8;;\a",
+		},
+		{
+			name: "ready",
+			in:   &pr.Response{Number: 12, URL: prURL, Status: pr.StatusReady},
+			want: Dim + "PR" + Reset + " \033]8;;" + prURL + "\a" + Green + Underline + "#12" + Reset + "\033]8;;\a",
+		},
+		{
+			name: "failing",
+			in:   &pr.Response{Number: 7, URL: prURL, Status: pr.StatusFailing},
+			want: Dim + "PR" + Reset + " \033]8;;" + prURL + "\a" + Red + Underline + "#7" + Reset + "\033]8;;\a",
+		},
+		{
+			name: "merged",
+			in:   &pr.Response{Number: 9, URL: prURL, Status: pr.StatusMerged},
+			want: Dim + "PR" + Reset + " \033]8;;" + prURL + "\a" + Magenta + Underline + "#9" + Reset + "\033]8;;\a",
+		},
+		{
+			name: "closed",
+			in:   &pr.Response{Number: 6, URL: prURL, Status: pr.StatusClosed},
+			want: Dim + "PR" + Reset + " \033]8;;" + prURL + "\a" + Dim + Underline + "#6" + Reset + "\033]8;;\a",
+		},
+		{
+			name: "draft without URL",
+			in:   &pr.Response{Number: 5, Status: pr.StatusDraft},
+			want: Dim + "PR" + Reset + " " + Dim + Underline + "#5" + Reset,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := PRIndicator(tt.in)
+			if got != tt.want {
+				t.Errorf("PRIndicator(%+v) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestCost(t *testing.T) {
 	t.Parallel()
 
@@ -674,6 +731,42 @@ func TestBuild(t *testing.T) {
 			},
 			wantSubstr: []string{"░░░░░ 2% 🥊"},
 			omitSubstr: []string{"⚠️", "🥵"},
+		},
+		{
+			name: "open PR shown on line 2 with vertical divider",
+			params: Params{
+				PlanLabel:      "Pro",
+				Model:          "Gemini Neon",
+				Mode:           "accept-edits",
+				ContextUsedPct: f(10),
+				PR: &pr.Response{
+					Number: 41,
+					URL:    "https://github.com/fredrikaverpil/agyline/pull/41",
+					Status: pr.StatusPending,
+				},
+			},
+			wantSubstr: []string{
+				"\n▸▸ accept-edits │ PR #41",
+				"https://github.com/fredrikaverpil/agyline/pull/41",
+			},
+		},
+		{
+			name: "open PR and title both shown on line 2",
+			params: Params{
+				PlanLabel:      "Pro",
+				Model:          "Gemini Neon",
+				Mode:           "auto",
+				ContextUsedPct: f(10),
+				PR: &pr.Response{
+					Number: 41,
+					URL:    "https://github.com/fredrikaverpil/agyline/pull/41",
+					Status: pr.StatusReady,
+				},
+				ShowTitle:   true,
+				Title:       "my-session-title",
+				TitleMaxLen: 40,
+			},
+			wantSubstr: []string{"\n▸▸ auto │ my-session-title │ PR #41"},
 		},
 	}
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fredrikaverpil/agyline/internal/pr"
 	"github.com/fredrikaverpil/agyline/internal/status"
 	"github.com/fredrikaverpil/agyline/internal/stdin"
 	"github.com/fredrikaverpil/agyline/internal/update"
@@ -24,6 +25,7 @@ const (
 	BrightMagenta = "\033[95m"
 	Orange        = "\033[38;5;208m"
 	Dim           = "\033[2m"
+	Underline     = "\033[4m"
 	Reset         = "\033[0m"
 )
 
@@ -43,6 +45,7 @@ type Params struct {
 	QuotaWeekly       *stdin.QuotaBucket
 	Status            *status.Response
 	Update            *update.Response
+	PR                *pr.Response
 	ShowCwd           bool
 	Cwd               string
 	CwdMaxLen         int
@@ -118,6 +121,9 @@ func buildAt(p Params, now time.Time) string {
 		if title := truncateTitle(p.Title, p.TitleMaxLen); title != "" {
 			line2 = appendSegment(line2, Dim+title+Reset, sep)
 		}
+	}
+	if prStr := PRIndicator(p.PR); prStr != "" {
+		line2 = appendSegment(line2, prStr, sep)
 	}
 	if line2 != "" {
 		out += "\n" + line2
@@ -266,6 +272,35 @@ func UpdateIndicator(tag string) string {
 	}
 	url := "https://github.com/fredrikaverpil/agyline/releases/tag/" + tag
 	return hyperlink(url, Green+"↑"+Reset)
+}
+
+// PRIndicator returns a dim "PR" label followed by a status-colored, underlined
+// PR number hyperlinked to the PR URL. Returns "" when p is nil or has no valid
+// number.
+func PRIndicator(p *pr.Response) string {
+	if p == nil || p.Number <= 0 {
+		return ""
+	}
+
+	var color string
+	switch p.Status {
+	case pr.StatusReady:
+		color = Green
+	case pr.StatusFailing:
+		color = Red
+	case pr.StatusMerged:
+		color = Magenta
+	case pr.StatusDraft, pr.StatusClosed:
+		color = Dim
+	default:
+		color = Yellow
+	}
+
+	num := color + Underline + fmt.Sprintf("#%d", p.Number) + Reset
+	if p.URL != "" {
+		num = hyperlink(p.URL, num)
+	}
+	return Dim + "PR" + Reset + " " + num
 }
 
 // ResetTime formats an RFC3339 reset timestamp, showing just HH:MM if it is
