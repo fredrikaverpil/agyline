@@ -41,11 +41,9 @@ type payload struct {
 	Product    string                 `json:"product"`
 	Quota      map[string]QuotaBucket `json:"quota"`
 	AgentState string                 `json:"agent_state"`
-	VCS        *struct {
-		Type string `json:"type"`
-	} `json:"vcs"`
-	CycleMode string `json:"cycle_mode"`
-	Sandbox   *struct {
+	VCS        *VCS                   `json:"vcs"`
+	CycleMode  string                 `json:"cycle_mode"`
+	Sandbox    *struct {
 		Enabled bool `json:"enabled"`
 	} `json:"sandbox"`
 	Subagents []struct {
@@ -64,6 +62,33 @@ type payload struct {
 		Mode string `json:"mode"`
 	} `json:"vim"`
 	Cost *Cost `json:"cost"`
+}
+
+func TestIsGitRepo(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		data Data
+		want bool
+	}{
+		{name: "nil VCS", data: Data{}, want: false},
+		{name: "empty type", data: Data{VCS: &VCS{}}, want: false},
+		{name: "git", data: Data{VCS: &VCS{Type: "git"}}, want: true},
+		{name: "git uppercase with whitespace", data: Data{VCS: &VCS{Type: " GIT "}}, want: true},
+		{name: "jj", data: Data{VCS: &VCS{Type: "jj"}}, want: false},
+		{name: "hg", data: Data{VCS: &VCS{Type: "hg"}}, want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := tt.data.IsGitRepo(); got != tt.want {
+				t.Errorf("IsGitRepo() = %v, want %v", got, tt.want)
+			}
+		})
+	}
 }
 
 // TestPayloadDiff compares all testdata files and reports which fields
@@ -223,6 +248,7 @@ func TestParse(t *testing.T) {
 				`"model":{"id":"gemini-4-neon-high","display_name":"Gemini Neon (High)","effort":"high"},` +
 				`"context_window":{"context_window_size":1048576,"total_input_tokens":262144,"used_percentage":51.2},` +
 				`"exceeds_200k_tokens":true,` +
+				`"vcs":{"type":"git"},` +
 				`"cost":{"total_usd":1.25,"subagent_usd":0.25,"estimated":true}}`,
 			check: func(t *testing.T, got Data) {
 				t.Helper()
@@ -253,18 +279,24 @@ func TestParse(t *testing.T) {
 				if !got.Exceeds200k() {
 					t.Error("Exceeds200k() = false, want true")
 				}
+				if !got.IsGitRepo() {
+					t.Error("IsGitRepo() = false, want true")
+				}
 				if got.CostUSD() != 1.25 {
 					t.Errorf("CostUSD() = %v, want 1.25", got.CostUSD())
 				}
 			},
 		},
 		{
-			name:  "null model and null exceeds_200k_tokens",
-			input: `{"cwd":"/tmp","model":null,"context_window":{},"exceeds_200k_tokens":null}`,
+			name:  "null model, vcs, and exceeds_200k_tokens",
+			input: `{"cwd":"/tmp","model":null,"vcs":null,"context_window":{},"exceeds_200k_tokens":null}`,
 			check: func(t *testing.T, got Data) {
 				t.Helper()
 				if got.ModelName(false) != "" {
 					t.Errorf("ModelName(false) = %q, want empty", got.ModelName(false))
+				}
+				if got.IsGitRepo() {
+					t.Error("IsGitRepo() = true, want false")
 				}
 				if got.ContextPct() != nil {
 					t.Errorf("ContextPct() = %v, want nil", *got.ContextPct())
